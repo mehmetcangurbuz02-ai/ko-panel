@@ -26,7 +26,6 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-[hidden] { display: none !important; }
 html, body { margin: 0; }
 body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.45; -webkit-text-size-adjust: 100%; }
 .wrap { max-width: 560px; margin: 0 auto; display: grid; gap: 14px;
@@ -83,40 +82,14 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
 .toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 11px 15px; border-radius: 12px; font-size: 14px; font-weight: 600; width: max-content; max-width: calc(100% - 32px); box-shadow: 0 8px 28px rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: opacity .2s; }
 .toast.show { opacity: 1; }
 .lock { text-align: center; padding: 40px 10px; display: grid; gap: 10px; }
-.kapi { max-width: 420px; margin: 0 auto; display: grid; gap: 14px;
-  padding-top: max(40px, env(safe-area-inset-top, 0px)); padding-bottom: 40px;
-  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-.kapi form { display: grid; gap: 10px; }
-.kapi .err { color: var(--bad); font-size: 14px; min-height: 1.2em; margin: 0; }
-.gizli-ad { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
-.ust { display: flex; gap: 8px; align-items: center; }
 @media (max-width: 370px) { .btns.three { grid-template-columns: 1fr 1fr; } .form { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
-<div class="kapi" id="kapi">
-  <h1>Gözcü Paneli</h1>
-  <form id="kurForm" hidden autocomplete="on">
-    <p class="note">İlk giriş: panel için bir şifre belirle. iPhone "Parolayı kaydet?" diye sorarsa <b>Kaydet</b> de, sonraki girişlerde Face ID ile dolar.</p>
-    <input class="gizli-ad" type="text" name="username" autocomplete="username" value="Gözcü Paneli" readonly tabindex="-1" aria-hidden="true">
-    <label>Yeni şifre<input type="password" id="yeni1" name="new-password" autocomplete="new-password" minlength="4" required></label>
-    <label>Şifre tekrar<input type="password" id="yeni2" name="new-password-2" autocomplete="new-password" minlength="4" required></label>
-    <p class="err" id="kurHata"></p>
-    <button class="btn main" type="submit">Şifreyi kaydet ve gir</button>
-  </form>
-  <form id="girForm" hidden autocomplete="on">
-    <input class="gizli-ad" type="text" name="username" autocomplete="username" value="Gözcü Paneli" readonly tabindex="-1" aria-hidden="true">
-    <label>Şifre<input type="password" id="sifre" name="password" autocomplete="current-password" required></label>
-    <p class="err" id="girHata"></p>
-    <button class="btn main" type="submit">Gir</button>
-    <p class="note">iPhone'da şifre kutusuna dokun, klavyenin üstünde çıkan kayıtlı şifreyi seç: Face ID ile dolar.</p>
-  </form>
-  <p class="note" id="kapiNot" hidden>Bu sayfa sadece sana verilen özel linkle açılır.</p>
-</div>
-<div class="wrap" id="app" hidden>
+<div class="wrap" id="app">
   <header>
     <h1>Gözcü Paneli</h1>
-    <div class="ust"><span class="pill" id="takipPill">Takip ?</span><button class="btn sm" id="kilitle" type="button">Kilitle</button></div>
+    <span class="pill" id="takipPill">Takip ?</span>
     <div class="sub" id="sub">Bağlanıyor…</div>
   </header>
 
@@ -176,8 +149,7 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
     <div class="feed" id="feed"><div class="empty">Henüz bildirim yok.</div></div>
   </section>
 
-  <p class="note">Bu sayfa şifreli. Bilgisayarında da kullanmak için aşağıdaki düğmeyle linki kopyala, kendine gönder, bilgisayarda aç ve aynı şifreyle gir.</p>
-  <button class="btn sm" id="kopyala" type="button">Panel linkini kopyala</button>
+  <p class="note">Bu sayfanın linki sana özel. Kimseyle paylaşma: bilen kişi gözcüye komut gönderebilir.</p>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -185,79 +157,30 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
 (function () {
   'use strict';
   var NTFY = 'https://ntfy.sh/';
-  // Eski sürüm konuları şifresiz saklıyordu: sil
-  try { localStorage.removeItem('gozcu-panel-konular'); } catch (e) {}
-  var STORE = 'gozcu-panel-sifreli';
-  var KONU = /^[A-Za-z0-9_-]{1,64}$/;
-  function hashOku() {
+  var KEY = 'gozcu-panel-konular';
+
+  // gizli konular linkin # kısmında (sunucuya gitmez): #k=<komut>&b=<bildirim>
+  function readKeys() {
+    var h = (location.hash || '').replace(/^#/, '');
     var o = {};
-    (location.hash || '').replace(/^#/, '').split('&').forEach(function (p) { var i = p.indexOf('='); if (i > 0) o[p.slice(0, i)] = decodeURIComponent(p.slice(i + 1)); });
-    return o;
+    h.split('&').forEach(function (p) { var i = p.indexOf('='); if (i > 0) o[p.slice(0, i)] = decodeURIComponent(p.slice(i + 1)); });
+    if (o.k && o.b) { try { localStorage.setItem(KEY, JSON.stringify({ k: o.k, b: o.b })); } catch (e) {} return o; }
+    try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.k && s.b) return s; } catch (e) {}
+    return null;
   }
-  function b64(u8) { var s = ''; for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
-  function unb64(t) { t = t.replace(/-/g, '+').replace(/_/g, '/'); while (t.length % 4) t += '='; var s = atob(t), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
-  function anahtar(sifre, tuz) {
-    return crypto.subtle.importKey('raw', new TextEncoder().encode(sifre), 'PBKDF2', false, ['deriveKey']).then(function (km) {
-      return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: tuz, iterations: 250000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-    });
-  }
-  function sifrele(obj, sifre) {
-    var tuz = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-    return anahtar(sifre, tuz).then(function (k) { return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(JSON.stringify(obj))); })
-      .then(function (ct) { var c = new Uint8Array(ct), all = new Uint8Array(28 + c.length); all.set(tuz, 0); all.set(iv, 16); all.set(c, 28); return b64(all); });
-  }
-  function coz(blob, sifre) {
-    var all = unb64(blob), tuz = all.slice(0, 16), iv = all.slice(16, 28), ct = all.slice(28);
-    return anahtar(sifre, tuz).then(function (k) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, k, ct); })
-      .then(function (pt) { var o = JSON.parse(new TextDecoder().decode(pt)); if (!o || !KONU.test(o.k) || !KONU.test(o.b)) throw new Error('bozuk'); return o; });
-  }
-  function linkYap(blob) { return location.origin + location.pathname + '#e=' + blob; }
-  function ac(keys) {
-    var kapi = document.getElementById('kapi'); if (kapi && kapi.parentNode) kapi.parentNode.removeChild(kapi);
-    document.getElementById('app').hidden = false;
-    start(keys);
-  }
-  var h0 = hashOku(), blob0 = null;
-  if (h0.k && h0.b && KONU.test(h0.k) && KONU.test(h0.b)) {
-    // kurulum linki: şifre belirle, link şifreli hale gelir
-    var kf = document.getElementById('kurForm'); kf.hidden = false;
-    kf.addEventListener('submit', function (ev) {
-      ev.preventDefault();
-      var a = document.getElementById('yeni1').value, b = document.getElementById('yeni2').value;
-      if (a.length < 4) { document.getElementById('kurHata').textContent = 'Şifre en az 4 karakter olsun.'; return; }
-      if (a !== b) { document.getElementById('kurHata').textContent = 'İki şifre aynı değil.'; return; }
-      var keys = { k: h0.k, b: h0.b };
-      sifrele(keys, a).then(function (blob) {
-        try { localStorage.setItem(STORE, blob); } catch (e) {}
-        history.replaceState(null, '', linkYap(blob));
-        ac(keys);
-        setTimeout(function () { toastGoster('Şifre kaydedildi. Şimdi Paylaş > Ana Ekrana Ekle.', 7000); }, 300);
-      }).catch(function () { document.getElementById('kurHata').textContent = 'Bu tarayıcı şifrelemeyi desteklemiyor.'; });
-    });
+  // eski şifreli link (#e=...) artık kullanılmıyor
+  var eskiSifreli = /(^#|&)e=/.test(location.hash || '');
+  var keys = eskiSifreli ? null : readKeys();
+  var app = document.getElementById('app');
+  if (!keys || !/^[A-Za-z0-9_-]{1,64}$/.test(keys.k) || !/^[A-Za-z0-9_-]{1,64}$/.test(keys.b)) {
+    app.innerHTML = '';
+    var d = document.createElement('div'); d.className = 'lock';
+    var h = document.createElement('h1'); h.textContent = 'Gözcü Paneli';
+    var p = document.createElement('p'); p.className = 'note'; p.textContent = eskiSifreli ? 'Bu eski şifreli link artık kullanılmıyor. Bu simgeyi sil, telefonuna gelen yeni "Gözcü Paneli" bildirimine dokun.' : 'Bu sayfa sadece sana verilen özel linkle açılır.';
+    d.appendChild(h); d.appendChild(p); app.appendChild(d);
     return;
   }
-  blob0 = h0.e || null;
-  if (!blob0) { try { blob0 = localStorage.getItem(STORE); } catch (e) {} if (blob0) history.replaceState(null, '', linkYap(blob0)); }
-  if (!blob0) { document.getElementById('kapiNot').hidden = false; return; }
-  var gf = document.getElementById('girForm'); gf.hidden = false;
-  var deneme = 0;
-  gf.addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    var sf = document.getElementById('sifre').value;
-    if (deneme >= 5) { document.getElementById('girHata').textContent = 'Çok fazla yanlış deneme. Sayfayı kapatıp yeniden aç.'; return; }
-    coz(blob0, sf).then(function (keys) {
-      try { localStorage.setItem(STORE, blob0); } catch (e) {}
-      ac(keys);
-    }).catch(function () { deneme++; document.getElementById('girHata').textContent = 'Şifre yanlış.'; document.getElementById('sifre').value = ''; });
-  });
 
-  var toastTimer0 = null;
-  function toastGoster(t, ms) {
-    var e = document.getElementById('toast'); e.textContent = t; e.classList.add('show');
-    clearTimeout(toastTimer0); toastTimer0 = setTimeout(function () { e.classList.remove('show'); }, ms || 3500);
-  }
-
-  function start(keys) {
   var $ = function (id) { return document.getElementById(id); };
   var msgs = [];           // ntfy mesajları (yeniden eskiye)
   var seen = {};
@@ -454,16 +377,6 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
   poll().then(function () { schedule(15000); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) schedule(200); });
   setInterval(function () { if (msgs.length) { renderTakip(); renderFeed(); var m = bul(function (x) { return title(x) === 'Durum'; }); if (m) $('durumTime').textContent = zaman(m.time); } }, 60000);
-  // kilit: düğmeyle ya da 5 dakika arkada kalınca
-  var gizlendi = 0;
-  document.addEventListener('visibilitychange', function () { if (document.hidden) gizlendi = Date.now(); else if (gizlendi && Date.now() - gizlendi > 5 * 60000) location.reload(); });
-  $('kilitle').addEventListener('click', function () { location.reload(); });
-  $('kopyala').addEventListener('click', function () {
-    var u = location.href;
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(function () { toast('Link kopyalandı. Şifresiz açılmaz, kendine gönderebilirsin.', 5000); }, function () { prompt('Linki kopyala:', u); });
-    else prompt('Linki kopyala:', u);
-  });
-  }
 })();
 </script>
 </body>
