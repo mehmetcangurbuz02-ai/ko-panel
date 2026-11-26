@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gözcü">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#11141b">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>Gözcü Paneli</title>
+<style>
+/* Tek sütun telefon paneli. Komutlar ntfy komut konusuna POST edilir, cevaplar bildirim konusundan okunur. */
+:root {
+  --bg: #11141b; --panel: #191e28; --panel-2: #222937; --line: #2c3444;
+  --fg: #e7e9ee; --muted: #98a1b3;
+  --gold: #e8bd4f; --gold-ink: #1a1405;
+  --ok: #4fc38a; --ok-bg: rgba(79,195,138,.15);
+  --bad: #ef6a5b; --bad-bg: rgba(239,106,91,.15);
+  --f-head: "Avenir Next Condensed", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.45; -webkit-text-size-adjust: 100%; }
+.wrap { max-width: 560px; margin: 0 auto; display: grid; gap: 14px;
+  padding-top: max(14px, env(safe-area-inset-top, 0px)); padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+h1 { font-family: var(--f-head); font-weight: 700; font-size: 26px; letter-spacing: .02em; margin: 0; }
+.sub { color: var(--muted); font-size: 13px; width: 100%; }
+.pill { font-weight: 700; font-size: 13px; letter-spacing: .04em; padding: 6px 10px; border-radius: 999px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+.pill.on { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.pill.off { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; min-width: 0; }
+h2 { font-family: var(--f-head); font-weight: 600; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0; display: flex; justify-content: space-between; gap: 8px; }
+h2 small { text-transform: none; letter-spacing: 0; font-weight: 500; font-family: var(--f-body); }
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btns.three { grid-template-columns: repeat(3, 1fr); }
+button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.btn { display: flex; align-items: center; justify-content: center; text-align: center; border: 1px solid var(--line); background: var(--panel-2); color: var(--fg); border-radius: 11px; padding: 10px 8px; font-weight: 600; font-size: 15px; min-height: 50px; }
+.btn.main { background: var(--gold); color: var(--gold-ink); border-color: transparent; font-size: 16px; }
+.btn.go { color: var(--ok); }
+.btn.stop { color: var(--bad); }
+.btn.sm { min-height: 40px; padding: 6px 12px; font-size: 14px; }
+.btn.sel.go { background: var(--ok-bg); border-color: var(--ok); }
+.btn.sel.stop { background: var(--bad-bg); border-color: var(--bad); }
+.btn:disabled { opacity: .5; }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.shot { display: grid; gap: 6px; }
+.shot img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); display: block; background: #000; }
+.empty { color: var(--muted); font-size: 14px; background: var(--panel-2); border: 1px dashed var(--line); border-radius: 10px; padding: 14px; text-align: center; }
+.lines { display: grid; gap: 4px; font-size: 14px; }
+.lines div { overflow-wrap: anywhere; }
+.lines .hl { color: var(--gold); font-weight: 600; }
+.meta { color: var(--muted); font-size: 12px; }
+.row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding-top: 10px; border-top: 1px solid var(--line); }
+.row:first-of-type { border-top: 0; padding-top: 0; }
+.row .n { font-weight: 600; min-width: 0; }
+.row .n span { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.item { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; padding-top: 10px; border-top: 1px solid var(--line); }
+.item:first-child { border-top: 0; padding-top: 0; }
+.item .n { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.item .n span { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+input { font: inherit; font-size: 16px; color: var(--fg); background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 10px; width: 100%; min-width: 0; }
+.form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.form .btn { grid-column: 1 / -1; }
+.note { color: var(--muted); font-size: 13px; margin: 0; }
+.feed { display: grid; gap: 0; }
+.ev { padding: 9px 0; border-top: 1px solid var(--line); display: grid; gap: 2px; }
+.ev:first-child { border-top: 0; padding-top: 0; }
+.ev b { font-size: 14px; }
+.ev.hi b { color: var(--bad); }
+.ev .m { font-size: 13px; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
+.toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 11px 15px; border-radius: 12px; font-size: 14px; font-weight: 600; width: max-content; max-width: calc(100% - 32px); box-shadow: 0 8px 28px rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.toast.show { opacity: 1; }
+.lock { text-align: center; padding: 40px 10px; display: grid; gap: 10px; }
+@media (max-width: 370px) { .btns.three { grid-template-columns: 1fr 1fr; } .form { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header>
+    <h1>Gözcü Paneli</h1>
+    <span class="pill" id="takipPill">Takip ?</span>
+    <div class="sub" id="sub">Bağlanıyor…</div>
+  </header>
+
+  <section aria-labelledby="h-bak">
+    <h2 id="h-bak">Bak</h2>
+    <div class="btns">
+      <button class="btn main" data-cmd="ekran">Ekranı göster</button>
+      <button class="btn main" data-cmd="durum">Durum sor</button>
+    </div>
+    <p class="note">Cevap 10-20 saniyede bu sayfaya ve telefona bildirim olarak gelir.</p>
+  </section>
+
+  <section aria-labelledby="h-ekran">
+    <h2 id="h-ekran">Son ekran <small id="shotTime"></small></h2>
+    <div class="shot" id="shot"><div class="empty">Henüz resim yok. "Ekranı göster"e dokun.</div></div>
+  </section>
+
+  <section aria-labelledby="h-durum">
+    <h2 id="h-durum">Durum <small id="durumTime"></small></h2>
+    <div class="lines" id="durum"><div class="empty">Henüz durum yok. "Durum sor"a dokun.</div></div>
+  </section>
+
+  <section aria-labelledby="h-takip">
+    <h2 id="h-takip">Takip</h2>
+    <div class="btns">
+      <button class="btn go" data-cmd="basla">Takibi başlat</button>
+      <button class="btn stop" data-cmd="dur">Takibi durdur</button>
+    </div>
+    <p class="note">PC başındayım: bu süre boyunca uyarı gelmez, sonra takip kendisi açılır. Droplar yine kaydedilir.</p>
+    <div class="btns three">
+      <button class="btn" data-cmd="pc başındayım 1">1 saat</button>
+      <button class="btn" data-cmd="pc başındayım 2">2 saat</button>
+      <button class="btn" data-cmd="pc başındayım 4">4 saat</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-uyari">
+    <h2 id="h-uyari">Telefona haber ver</h2>
+    <div id="uyarilar"></div>
+    <button class="btn sm" data-cmd="normal">Şu anki party, yer ve mobu normal say</button>
+  </section>
+
+  <section aria-labelledby="h-item">
+    <h2 id="h-item">Sayılan itemler <small id="itemTime"></small></h2>
+    <div class="items" id="items"><div class="empty">Liste henüz gelmedi. "Listeyi getir"e dokun.</div></div>
+    <button class="btn sm" data-cmd="liste">Listeyi getir</button>
+    <p class="note">Zil açık olan item düşünce telefona resimli bildirim gelir.</p>
+    <div class="form">
+      <label>Kısa ad<input id="kisa" autocomplete="off" autocapitalize="words" placeholder="BES"></label>
+      <label>Oyundaki tam adı<input id="tam" autocomplete="off" autocapitalize="words" placeholder="Blessed Enchant Scroll"></label>
+      <button class="btn go" id="ekle">Item ekle</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-feed">
+    <h2 id="h-feed">Son bildirimler</h2>
+    <div class="feed" id="feed"><div class="empty">Henüz bildirim yok.</div></div>
+  </section>
+
+  <p class="note">Bu sayfanın linki sana özel. Kimseyle paylaşma: bilen kişi gözcüye komut gönderebilir.</p>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+  var NTFY = 'https://ntfy.sh/';
+  var KEY = 'gozcu-panel-konular';
+
+  // gizli konular linkin # kısmında (sunucuya gitmez): #k=<komut>&b=<bildirim>
+  function readKeys() {
+    var h = (location.hash || '').replace(/^#/, '');
+    var o = {};
+    h.split('&').forEach(function (p) { var i = p.indexOf('='); if (i > 0) o[p.slice(0, i)] = decodeURIComponent(p.slice(i + 1)); });
+    if (o.k && o.b) { try { localStorage.setItem(KEY, JSON.stringify({ k: o.k, b: o.b })); } catch (e) {} return o; }
+    try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.k && s.b) return s; } catch (e) {}
+    return null;
+  }
+  var keys = readKeys();
+  var app = document.getElementById('app');
+  if (!keys || !/^[A-Za-z0-9_-]{1,64}$/.test(keys.k) || !/^[A-Za-z0-9_-]{1,64}$/.test(keys.b)) {
+    app.innerHTML = '';
+    var d = document.createElement('div'); d.className = 'lock';
+    var h = document.createElement('h1'); h.textContent = 'Gözcü Paneli';
+    var p = document.createElement('p'); p.className = 'note'; p.textContent = 'Bu sayfa sadece sana verilen özel linkle açılır.';
+    d.appendChild(h); d.appendChild(p); app.appendChild(d);
+    return;
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var msgs = [];           // ntfy mesajları (yeniden eskiye)
+  var seen = {};
+  var lastId = '';
+  var fastUntil = 0;
+  var pollTimer = null;
+  var lastOk = 0;
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function saat(t) { var d = new Date(t * 1000); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function once(t) {
+    var s = Math.max(0, Math.round(Date.now() / 1000 - t));
+    if (s < 60) return 'az önce';
+    if (s < 3600) return Math.floor(s / 60) + ' dk önce';
+    return Math.floor(s / 3600) + ' saat önce';
+  }
+  function zaman(t) { return saat(t) + ' · ' + once(t); }
+
+  var toastTimer = null;
+  function toast(t, ms) {
+    var e = $('toast'); e.textContent = t; e.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { e.classList.remove('show'); }, ms || 3500);
+  }
+
+  // ---- komut gönder ----
+  function send(cmd, btn) {
+    if (btn) btn.disabled = true;
+    fetch(NTFY + keys.k, { method: 'POST', body: cmd })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        toast('Gönderildi: ' + cmd + '. Cevap bekleniyor…', 5000);
+        fastUntil = Date.now() + 60000;
+        schedule(2500);
+      })
+      .catch(function () { toast('Gönderilemedi. İnternet bağlantısını kontrol et.', 5000); })
+      .then(function () { if (btn) setTimeout(function () { btn.disabled = false; }, 1500); });
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-cmd]');
+    if (b) { ev.preventDefault(); send(b.getAttribute('data-cmd'), b); }
+  });
+  $('ekle').addEventListener('click', function () {
+    var k = $('kisa').value.trim(), t = $('tam').value.trim();
+    if (!k && !t) { toast('Önce item adını yaz.'); return; }
+    if (!k) k = t;
+    if (!t) t = k;
+    send('item ekle ' + k + ' = ' + t, this);
+    $('kisa').value = ''; $('tam').value = '';
+  });
+
+  // ---- bildirimleri oku ----
+  function poll() {
+    var since = lastId || '12h';
+    return fetch(NTFY + keys.b + '/json?poll=1&since=' + encodeURIComponent(since), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(function (txt) {
+        var yeni = [];
+        txt.split('\n').forEach(function (line) {
+          line = line.trim(); if (!line) return;
+          var m; try { m = JSON.parse(line); } catch (e) { return; }
+          if (!m || m.event !== 'message' || seen[m.id]) return;
+          seen[m.id] = true; yeni.push(m);
+        });
+        if (yeni.length) {
+          yeni.sort(function (a, b) { return a.time - b.time; });
+          lastId = yeni[yeni.length - 1].id;
+          msgs = yeni.slice().reverse().concat(msgs).slice(0, 150);
+          var ilk = lastOk === 0;
+          render();
+          if (!ilk) { var y = yeni[yeni.length - 1]; toast('Yeni: ' + (y.title || y.message || ''), 4000); fastUntil = 0; }
+        }
+        lastOk = Date.now();
+        $('sub').textContent = 'Bağlı · her 15 sn yenilenir';
+      })
+      .catch(function () { $('sub').textContent = 'Bağlantı yok, tekrar deneniyor…'; });
+  }
+  function schedule(ms) {
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(function () {
+      poll().then(function () { schedule(Date.now() < fastUntil ? 3000 : 15000); });
+    }, ms);
+  }
+
+  // ---- ekrana yaz ----
+  function bul(fn) { for (var i = 0; i < msgs.length; i++) if (fn(msgs[i])) return msgs[i]; return null; }
+  function title(m) { return (m.title || '').trim(); }
+
+  function renderShot() {
+    var m = bul(function (x) { return x.attachment && /image/.test(x.attachment.type || '') || (x.attachment && /\.jpe?g$/i.test(x.attachment.name || '')); });
+    var box = $('shot'); box.innerHTML = '';
+    if (!m) { box.appendChild(el('div', 'empty', 'Henüz resim yok. "Ekranı göster"e dokun.')); $('shotTime').textContent = ''; return; }
+    $('shotTime').textContent = zaman(m.time);
+    var bitti = m.attachment.expires && m.attachment.expires * 1000 < Date.now();
+    if (bitti) { box.appendChild(el('div', 'empty', 'Bu resmin süresi doldu. Yenisi için "Ekranı göster"e dokun.')); return; }
+    var a = el('a'); a.href = m.attachment.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    var img = el('img'); img.alt = 'Knight ekranı'; img.src = m.attachment.url; img.loading = 'lazy';
+    a.appendChild(img); box.appendChild(a);
+    box.appendChild(el('div', 'meta', (title(m) || 'Ekran') + ' · ' + (m.message || '')));
+  }
+
+  function renderDurum() {
+    var m = bul(function (x) { return title(x) === 'Durum'; });
+    var box = $('durum'); box.innerHTML = '';
+    if (!m) { box.appendChild(el('div', 'empty', 'Henüz durum yok. "Durum sor"a dokun.')); $('durumTime').textContent = ''; return; }
+    $('durumTime').textContent = zaman(m.time);
+    (m.message || '').split('\n').forEach(function (l) {
+      if (!l.trim()) return;
+      box.appendChild(el('div', /^Bugün/.test(l) ? 'hl' : '', l));
+    });
+  }
+
+  function takipDurumu() {
+    var m = bul(function (x) {
+      var t = title(x);
+      return t === 'Durum' || /^Takip (durdu|başladı|kendiliğinden açıldı|zaten açık|zaten kapalı)/.test(t) || t === 'Alıcı kapatıldı';
+    });
+    if (!m) return null;
+    var t = title(m);
+    if (t === 'Durum') { var r = /Takip: (açık|kapalı[^\n]*)/.exec(m.message || ''); return r ? { acik: r[1] === 'açık', ek: r[1] !== 'açık' ? r[1].replace(/^kapalı,?\s*/, '') : '' } : null; }
+    if (t === 'Alıcı kapatıldı') return { acik: false, ek: 'alıcı kapalı' };
+    if (/durdu|zaten kapalı/.test(t)) { var s = /Saat (\d\d:\d\d)/.exec(m.message || ''); return { acik: false, ek: s ? s[1] + "'de açılacak" : '' }; }
+    return { acik: true, ek: '' };
+  }
+  function renderTakip() {
+    var p = $('takipPill'), s = takipDurumu();
+    p.className = 'pill' + (s ? (s.acik ? ' on' : ' off') : '');
+    p.textContent = s ? (s.acik ? 'Takip AÇIK' : 'Takip KAPALI' + (s.ek ? ' · ' + s.ek : '')) : 'Takip ?';
+  }
+
+  var UY = [ { k: 'parti', ad: 'Party', d: 'Priest partiden çıkarsa, biri girerse' }, { k: 'yer', ad: 'Yer', d: 'Farm yerinden uzaklaşırsa' }, { k: 'mob', ad: 'Mob', d: 'Başka mob kesilirse' } ];
+  function uyariDurumu(k) {
+    var ad = { parti: 'Party', yer: 'Yer', mob: 'Mob' }[k];
+    var m = bul(function (x) { var t = title(x); return t === 'Durum' && /Uyarılar:/.test(x.message || '') || t.indexOf(ad + ' uyarısı') === 0; });
+    if (!m) return null;
+    if (title(m) === 'Durum') {
+      var r = new RegExp((k === 'parti' ? 'party' : k) + ' (açık|kapalı)').exec((/Uyarılar:[^\n]*/.exec(m.message) || [''])[0]);
+      return r ? r[1] === 'açık' : null;
+    }
+    return /açık$/.test(title(m));
+  }
+  function renderUyari() {
+    var box = $('uyarilar'); box.innerHTML = '';
+    UY.forEach(function (u) {
+      var st = uyariDurumu(u.k);
+      var row = el('div', 'row');
+      var n = el('div', 'n', u.ad); n.appendChild(el('span', '', u.d + (st == null ? '' : st ? ' · şu an açık' : ' · şu an kapalı')));
+      var a = el('button', 'btn sm go' + (st === true ? ' sel' : ''), 'Açık'); a.setAttribute('data-cmd', u.k + ' ac');
+      var c = el('button', 'btn sm stop' + (st === false ? ' sel' : ''), 'Kapalı'); c.setAttribute('data-cmd', u.k + ' kapat');
+      row.appendChild(n); row.appendChild(a); row.appendChild(c); box.appendChild(row);
+    });
+  }
+
+  function renderItems() {
+    var m = bul(function (x) { return title(x) === 'Sayılan itemler' || /(^|\n)Liste: /.test(x.message || ''); });
+    var box = $('items'); box.innerHTML = '';
+    if (!m) { box.appendChild(el('div', 'empty', 'Liste henüz gelmedi. "Listeyi getir"e dokun.')); $('itemTime').textContent = ''; return; }
+    $('itemTime').textContent = zaman(m.time);
+    var txt = title(m) === 'Sayılan itemler' ? (m.message || '') : (/(?:^|\n)Liste: ([^\n]*)/.exec(m.message || '') || ['', ''])[1];
+    if (!txt || txt === 'Liste boş.') { box.appendChild(el('div', 'empty', 'Liste boş.')); return; }
+    txt.split(', ').forEach(function (p) {
+      p = p.trim(); if (!p) return;
+      var zil = / \(zil\)$/.test(p); var ad = p.replace(/ \(zil\)$/, '');
+      var row = el('div', 'item');
+      var n = el('div', 'n', ad); n.appendChild(el('span', '', zil ? 'zil açık: düşünce resimli bildirim' : 'sadece sayılır'));
+      var z = el('button', 'btn sm ' + (zil ? 'stop' : 'go'), zil ? 'Zili kapat' : 'Zil aç'); z.setAttribute('data-cmd', (zil ? 'zil kapat ' : 'zil ac ') + ad);
+      var s = el('button', 'btn sm', 'Sil'); s.setAttribute('data-sil', ad);
+      row.appendChild(n); row.appendChild(z); row.appendChild(s); box.appendChild(row);
+    });
+  }
+  // Sil: iki dokunuş (yanlışlıkla silinmesin)
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-sil]'); if (!b) return;
+    if (b.getAttribute('data-onay') === '1') { send('item sil ' + b.getAttribute('data-sil'), b); b.textContent = 'Sil'; b.removeAttribute('data-onay'); b.classList.remove('stop'); return; }
+    b.setAttribute('data-onay', '1'); b.textContent = 'Emin misin?'; b.classList.add('stop');
+    setTimeout(function () { if (b.getAttribute('data-onay') === '1') { b.removeAttribute('data-onay'); b.textContent = 'Sil'; b.classList.remove('stop'); } }, 4000);
+  });
+
+  function renderFeed() {
+    var box = $('feed'); box.innerHTML = '';
+    var list = msgs.slice(0, 25);
+    if (!list.length) { box.appendChild(el('div', 'empty', 'Son 12 saatte bildirim yok.')); return; }
+    list.forEach(function (m) {
+      var e = el('div', 'ev' + ((m.priority || 3) >= 4 ? ' hi' : ''));
+      e.appendChild(el('b', '', title(m) || 'Bildirim'));
+      if (m.message && title(m) !== 'Durum') e.appendChild(el('div', 'm', m.message));
+      e.appendChild(el('div', 'meta', zaman(m.time)));
+      box.appendChild(e);
+    });
+  }
+
+  function render() { renderTakip(); renderShot(); renderDurum(); renderUyari(); renderItems(); renderFeed(); }
+
+  render();
+  poll().then(function () { schedule(15000); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) schedule(200); });
+  setInterval(function () { if (msgs.length) { renderTakip(); renderFeed(); var m = bul(function (x) { return title(x) === 'Durum'; }); if (m) $('durumTime').textContent = zaman(m.time); } }, 60000);
+})();
+</script>
+</body>
+</html>
