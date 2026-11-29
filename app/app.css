@@ -180,6 +180,10 @@ form.stack{display:grid;gap:12px}
 .item .btn{padding:7px 11px;font-size:13px}
 .banner.bad{background:color-mix(in srgb,var(--bad) 12%,transparent);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
 .banner .btn{margin-left:8px;padding:5px 10px}
+.banner.ok{background:color-mix(in srgb,var(--good) 12%,transparent);border-color:color-mix(in srgb,var(--good) 40%,transparent)}
+.feedbar{display:flex;gap:8px 12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.feedbar .btn{margin-left:0;flex:none}
+a.btn{display:inline-block;text-decoration:none}
 .shot img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line);background:#000;margin-bottom:8px}
 .card>.body p{max-width:70ch}
 .card>.hd .chip{flex:none}

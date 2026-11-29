@@ -226,11 +226,11 @@ function vDrop(r){
     h+='<div class="tbl"><table><thead><tr><th>Item</th><th class="r">Adet</th><th class="r">Güncel fiyat</th><th class="r">Değer</th></tr></thead><tbody>';
     it.forEach(function(d){
       var soldTxt=d.status==="Satıldı"?' '+fs(soldDate(d)):'';
-      h+='<tr'+(canEdit?' class="click" data-act="edit-drop" data-id="'+d.id+'"':'')+'><td><div class="who"><b>'+esc(d.item)+'</b><span>'+pill(d.status,statusKind(d.status))+soldTxt+(d.note?' '+esc(d.note):'')+'</span></div></td><td class="r num">'+nf0.format(d.qty)+'</td><td class="r num">'+(Number(d.unit)?M(Number(d.unit)):(d.status==="Satıldı"?'-':'<span class="wait">bekleniyor</span>'))+'</td><td class="r num"><b>'+M(dropVal(d))+'</b></td></tr>';
+      h+='<tr'+(canEdit?' class="click" data-act="edit-drop" data-id="'+d.id+'"':'')+'><td><div class="who"><b>'+esc(d.item)+'</b><span>'+pill(d.status,statusKind(d.status))+soldTxt+(d.src==="gozcu"?' · gözcü':'')+(d.note?' '+esc(d.note):'')+'</span></div></td><td class="r num">'+nf0.format(d.qty)+'</td><td class="r num">'+(Number(d.unit)?M(Number(d.unit)):(d.status==="Satıldı"?'-':'<span class="wait">bekleniyor</span>'))+'</td><td class="r num"><b>'+M(dropVal(d))+'</b></td></tr>';
     });
     h+='</tbody></table></div></details>';
   });
-  h+='<div class="ft">Stoktaki item, pazarda en ucuz satanın şu anki fiyatından değerlenir (25 = 25M). Fiyat oynaktır, saatte bir yenilenir.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca gerçek satış fiyatı yazılır ve paya o girer.</div></section>';
+  h+='<div class="ft">Stoktaki item, pazarda en ucuz satanın şu anki fiyatından değerlenir (25 = 25M). Fiyat oynaktır, saatte bir yenilenir.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca gerçek satış fiyatı yazılır ve paya o girer. Bir kısmını sattıysan adede sattığın kadarını yaz, kalanı depoda kalır.</div></section>';
   return h;
 }
 
@@ -298,8 +298,12 @@ function dropForm(d){
     '<label class="full">Not<input name="note" id="i-note" value="'+esc(d.note)+'"></label>',
     function(f){
       var o={id:isNew?nextId(state.drops):d.id,date:f.get("date"),item:f.get("item").trim(),qty:Number(f.get("qty"))||1,unit:Number(f.get("unit"))||0,status:f.get("status"),sold:Number(f.get("sold"))||0,soldDate:f.get("soldDate")||"",note:f.get("note").trim()};
+      if(d.src)o.src=d.src;
       if(o.status==="Satıldı"&&!o.soldDate)o.soldDate=today();
-      if(isNew)state.drops.push(o);else state.drops[state.drops.indexOf(d)]=o;
+      if(isNew)state.drops.push(o);else{
+        state.drops[state.drops.indexOf(d)]=o;
+        if(o.status==="Satıldı"&&d.status!=="Satıldı"&&o.qty<Number(d.qty)){var rest=JSON.parse(JSON.stringify(d));rest.id=nextId(state.drops);rest.qty=Number(d.qty)-o.qty;state.drops.push(rest);}
+      }
     }, isNew?null:function(){state.drops.splice(state.drops.indexOf(d),1);});
 }
 function expForm(e){
@@ -362,6 +366,7 @@ var store={
 var sess={token:store.get("token"),me:null};
 var cur=null, market=null, members=null, sys=null;
 var authMode="login", unsaved=false, saving=false, loadErr="", lastLoad=0, installEvt=null;
+var baseDoc=null, mergeTries=0;   /* baseDoc: sunucudaki son hâl; çakışmada birleştirmek için */
 var DATA_TABS={ozet:vOzet,gunluk:vGunluk,droplar:vDrop,masraflar:vMasraf,pay:vPay};
 var NTFY="https://ntfy.sh/";
 var ERR={
@@ -409,6 +414,7 @@ function dropSession(){sess.token="";sess.me=null;cur=null;state=null;market=nul
 function fail(e){if(e&&e.code==="auth"){dropSession();render();}toast(msg(e));}
 function isAdmin(){return !!cur&&(cur.role==="admin"||cur.role==="owner");}
 function fdt(s){var d=s?new Date(s):null;return d&&!isNaN(d)?String(d.getDate()).padStart(2,"0")+"."+String(d.getMonth()+1).padStart(2,"0")+"."+d.getFullYear():"-";}
+function fdtm(s){var d=s?new Date(s):null;if(!d||isNaN(d))return "";var p=function(n){return String(n).padStart(2,"0");};return p(d.getDate())+"."+p(d.getMonth()+1)+" "+p(d.getHours())+":"+p(d.getMinutes());}
 function untilText(g){if(!g.active_until)return "Süresiz";return (g.locked?"Süresi doldu: ":"Bitiş: ")+fdt(g.active_until);}
 function sure(t,text){if(t.dataset.sure)return true;t.dataset.sure="1";t.textContent=text||"Emin misin?";setTimeout(function(){delete t.dataset.sure;},4000);return false;}
 
@@ -459,10 +465,11 @@ function applyMarket(){
 }
 function openGroup(id){
   return api("farm_group",{p_group:id}).then(function(j){
-    cur={id:j.id,name:j.name,role:j.role,person:j.person||"",locked:!!j.locked,version:j.version,join_code:j.join_code||"",pending:Number(j.pending)||0,active_until:j.active_until||null};
-    state=j.data||null; market=j.market||null; members=null; unsaved=false;
+    cur={id:j.id,name:j.name,role:j.role,person:j.person||"",locked:!!j.locked,version:j.version,join_code:j.join_code||"",pending:Number(j.pending)||0,active_until:j.active_until||null,feed:j.feed||null};
+    state=j.data||null; market=j.market||null; members=null; unsaved=false; mergeTries=0;
     canEdit=!!state&&(j.role==="owner"||(j.role==="admin"&&!j.locked));
     if(state){normalize();applyMarket();}
+    baseDoc=state?JSON.stringify(state):null;
     store.set("gid",id); lastLoad=Date.now(); render();
   });
 }
@@ -472,16 +479,120 @@ function save(){
   saving=true;
   var sent=JSON.stringify(state);
   api("farm_save",{p_group:cur.id,p_version:cur.version,p_data:JSON.parse(sent)}).then(function(j){
-    saving=false; cur.version=j.version; cur.name=state.group.name||cur.name;
+    saving=false; cur.version=j.version; cur.name=state.group.name||cur.name; baseDoc=sent; mergeTries=0;
     if(JSON.stringify(state)!==sent){save();return;}
     if(unsaved){unsaved=false;render();}
     toast("Kaydedildi");
   },function(e){
     saving=false;
     if(e.code==="auth"){fail(e);return;}
-    if(e.code==="conflict"){toast("Çizelge başka yerde değişti ve yenilendi. Son kaydı tekrar gir.");openGroup(cur.id).catch(fail);return;}
+    if(e.code==="conflict"){
+      /* Çizelge bu sırada başka yerde değişti (çoğunlukla gözcü drop ekledi): ikisini birleştir, tekrar kaydet. */
+      if(dlg&&dlg.open){unsaved=true;render();return;}
+      if(baseDoc&&mergeTries<3){
+        mergeTries++; saving=true;
+        var B=JSON.parse(baseDoc);
+        api("farm_group",{p_group:cur.id}).then(function(j){
+          if(!j.data)throw new Error("veri yok");
+          var L=JSON.parse(JSON.stringify(state));
+          cur.version=j.version; cur.feed=j.feed||null; cur.pending=Number(j.pending)||0; market=j.market||null;
+          state=j.data; normalize(); applyMarket();
+          var R=JSON.parse(JSON.stringify(state));
+          state=merge3(B,L,R); baseDoc=JSON.stringify(R);
+          saving=false; render(); save();
+        }).catch(function(er){saving=false;if(er&&er.code==="auth"){fail(er);return;}unsaved=true;render();toast("Kaydedilemedi. Tekrar dene.");});
+        return;
+      }
+      mergeTries=0;toast("Çizelge başka yerde değişti ve yenilendi. Son kaydı tekrar gir.");openGroup(cur.id).catch(fail);return;
+    }
     unsaved=true;render();toast(e.code==="net"?"Kaydedilemedi: internet yok.":msg(e));
   });
+}
+/* ---------- çakışmada birleştirme: B = açılıştaki hâl, L = buradaki hâl, R = sunucudaki yeni hâl ---------- */
+function J(x){return JSON.stringify(x);}
+function mergeRows(B,L,R,k){
+  var b={},l={},used={},out=[];
+  (B||[]).forEach(function(x){b[x[k]]=x;}); (L||[]).forEach(function(x){l[x[k]]=x;});
+  (R||[]).forEach(function(x){
+    var id=x[k], inB=b.hasOwnProperty(id), inL=l.hasOwnProperty(id);
+    if(inB&&!inL)return;                                      /* burada silindi */
+    if(inB&&inL&&J(l[id])!==J(b[id])){                        /* burada değişti: buradaki kalır */
+      out.push(l[id]); used[id]=1;
+      var dq=(Number(x.qty)||0)-(Number(b[id].qty)||0);       /* o sırada gözcü adet eklediyse ayrı satır olur */
+      if(k==="id"&&x.src==="gozcu"&&dq>0){var e=JSON.parse(J(x));e.qty=dq;e.id=null;out.push(e);}
+      return;
+    }
+    out.push(x); used[id]=1;
+  });
+  (L||[]).forEach(function(x){
+    if(b.hasOwnProperty(x[k]))return;
+    if(!used[x[k]]){out.push(x);used[x[k]]=1;return;}
+    if(k==="id"){var y=JSON.parse(J(x));y.id=null;out.push(y);}  /* iki tarafta aynı numarayla yeni satır: buradakine yeni numara */
+    else for(var i=0;i<out.length;i++){if(out[i][k]===x[k])out[i]=x;}
+  });
+  if(k==="id"){var mx=0;out.forEach(function(x){if(Number(x.id)>mx)mx=Number(x.id);});out.forEach(function(x){if(x.id==null)x.id=++mx;});}
+  return out;
+}
+function mergeList(B,L,R){
+  B=B||[];L=L||[];
+  var out=(R||[]).filter(function(x){return !(B.indexOf(x)>=0&&L.indexOf(x)<0);});
+  L.forEach(function(x){if(B.indexOf(x)<0&&out.indexOf(x)<0)out.push(x);});
+  return out;
+}
+function mergeObj(B,L,R){
+  B=B||{};L=L||{};
+  var out=JSON.parse(J(R||{})), ks={};
+  Object.keys(B).concat(Object.keys(L)).forEach(function(k){ks[k]=1;});
+  Object.keys(ks).forEach(function(k){if(J(L[k])!==J(B[k])){if(L[k]===undefined)delete out[k];else out[k]=L[k];}});
+  return out;
+}
+function merge3(B,L,R){
+  var out=mergeObj(B,L,R);
+  ["drops","expenses","chars","gear"].forEach(function(k){out[k]=mergeRows(B[k],L[k],R[k],"id");});
+  out.days=mergeRows(B.days,L.days,R.days,"date");
+  ["paid","months"].forEach(function(k){out[k]=mergeList(B[k],L[k],R[k]);});
+  ["group","rates","monthly"].forEach(function(k){out[k]=mergeObj(B[k],L[k],R[k]);});
+  return out;
+}
+
+/* ---------- gözcü: düşen itemin kendiliğinden yazılması ---------- */
+function feedBar(){
+  var f=cur.feed; if(!f||!f.exists||!isAdmin())return "";
+  return '<div class="banner feedbar'+(f.enabled?' ok':'')+'"><span>'+(f.enabled?'Gözcü açık: düşen item kendiliğinden yazılıyor.'+(f.last_at?' Son gelen: '+esc(f.last_item||"-")+', '+fdtm(f.last_at)+'.':''):'<b>Gözcü durduruldu.</b> Düşen item yazılmıyor.')+'</span>'+
+    (canEdit?'<button class="btn" data-act="feed-toggle">'+(f.enabled?'Durdur':'Aç')+'</button>':'')+'</div>';
+}
+function vFeedCard(){
+  var f=cur.feed||{exists:false}, pl=store.get("panel");
+  var h='<section class="card"><div class="hd"><h2>Gözcü</h2>'+(f.exists?pill(f.enabled?"Ekleme açık":"Durduruldu",f.enabled?"good":"warn"):'<span class="small muted">Bağlı değil</span>')+'</div><div class="body">';
+  if(!f.exists)h+='<p>Gözcü bağlanınca düşen itemler Droplar sayfasına kendiliğinden "Depoda" diye yazılır. Fiyatı pazardan gelir, satışı sen yazarsın.</p>';
+  else h+='<p>'+(f.last_at?'Son gelen: <b>'+esc(f.last_item||"-")+'</b>, '+fdtm(f.last_at)+'. ':'Henüz item gelmedi. ')+'Toplam '+nf0.format(f.added||0)+' item yazıldı'+(f.skipped?', durdurulmuşken '+nf0.format(f.skipped)+' item yazılmadı':'')+'.</p>';
+  if(canEdit){
+    h+='<div class="row">'+(f.exists?'<button class="btn'+(f.enabled?'':' pri')+'" data-act="feed-toggle">'+(f.enabled?'Eklemeyi durdur':'Eklemeyi aç')+'</button>':'')+'<button class="btn" data-act="feed-key">'+(f.exists?'Yeni anahtar üret':'Anahtar üret')+'</button></div>'+
+      '<p class="small muted">Durdurunca gözcünün gördüğü itemler yazılmaz; oyunda ayar yaparken durdur. Anahtar, farmın döndüğü bilgisayardaki gözcüye yazılır. Yeni anahtar üretince eskisi çalışmaz.</p>';
+  }
+  h+='<div class="row">'+(pl?'<a class="btn" href="'+esc(pl)+'" target="_blank" rel="noopener">Gözcü panelini aç</a>':'')+'<button class="btn" data-act="panel-link">'+(pl?'Panel linkini değiştir':'Panel linkini kaydet')+'</button></div>'+
+    '<p class="small muted">Panel linki sadece bu telefonda saklanır. Üyeler bu bölümü görmez.</p></div></section>';
+  return h;
+}
+function keyDialog(k){
+  if(!dlg){dlg=document.createElement("dialog");document.body.appendChild(dlg);}
+  dlg.innerHTML='<form method="dialog"><h2>Gözcü anahtarı</h2><div class="fields"><label class="full">Anahtar<input id="fk-key" readonly value="'+esc(k)+'"></label>'+
+    '<p class="full small muted">Bu anahtar bir kere gösterilir. Farmın döndüğü bilgisayardaki gözcüye yazılır, kimseyle paylaşma. Kaybedersen yenisini üretirsin.</p></div>'+
+    '<div class="actions"><div class="r"><button type="button" class="btn" id="fk-copy">Kopyala</button><button type="submit" class="btn pri" id="f-ok">Kapat</button></div></div></form>';
+  dlg.querySelector("#fk-copy").onclick=function(){
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(k).then(function(){toast("Anahtar kopyalandı");},function(){toast("Kopyalanamadı, elle seç");});
+    else toast("Kopyalanamadı, elle seç");
+  };
+  dlg.showModal();
+}
+function panelForm(){
+  askForm("Gözcü paneli linki",
+    '<label class="full">Panel linki<input name="u" id="pl-url" autocomplete="off" autocapitalize="none" spellcheck="false" value="'+esc(store.get("panel"))+'"></label><p class="full small muted">Link sadece bu telefonda saklanır. Boş bırakıp kaydedersen silinir.</p>',
+    "Kaydet",function(f){
+      var u=String(f.get("u")||"").trim();
+      if(u&&!/^https:\/\//i.test(u))throw say("Link https:// ile başlamalı.");
+      store.set("panel",u); render();
+    });
 }
 function loadMembers(){
   return api("farm_members",{p_group:cur.id}).then(function(j){
@@ -529,6 +640,7 @@ function render(){
   if(cur.locked)h+='<div class="banner">Bu grubun süresi doldu. Kayıtlar görünür ama değiştirilemez.</div>';
   if(DATA_TABS[tab]){
     if(canEdit)h+='<div class="ownerbar"><span><span class="dot" aria-hidden="true"></span>Düzenleme açık. Ekleme ve düzeltme düğmelerini sadece yönetici görür, üyeler sadece bakar.</span></div>';
+    if(tab==="droplar")h+=feedBar();
     h+=DATA_TABS[tab](r);
   }else h+=({ekran:vEkran,uyeler:vUyeler,hesap:vHesap,sistem:vSistem}[tab])();
   h+='</main>';
@@ -612,6 +724,7 @@ function vHesap(){
   var h='<section class="card"><div class="hd"><h2>Hesap</h2><span class="small muted">'+roleTxt+'</span></div><div class="body"><div class="fact"><span class="big">'+esc(u.username)+'</span><span class="eq">'+esc(u.email||"")+(cur.person?' · Çizelgede: '+esc(cur.person):'')+'</span></div>'+
     '<div class="row"><button class="btn" data-act="pw">Şifre değiştir</button><button class="btn" data-act="logout">Çıkış yap</button></div></div></section>';
   if(isAdmin())h+='<section class="card"><div class="hd"><h2>Grup</h2><span class="small muted">'+esc(untilText(cur))+'</span></div><div class="body"><div class="fact"><span class="big">'+esc(state.group.name)+'</span><span class="eq">'+esc(state.group.server)+' · Başlangıç '+fd(state.group.start)+'</span></div>'+(canEdit?'<div class="row"><button class="btn" data-act="group-settings">Grup ayarları</button></div>':'')+'</div></section>';
+  if(isAdmin())h+=vFeedCard();
   h+='<section class="card"><div class="hd"><h2>Telefona kur</h2></div><div class="body">'+(installEvt?'<div class="row"><button class="btn pri" data-act="install">Telefona kur</button></div>':'')+
     '<p><b>iPhone:</b> Safari\'de alttaki Paylaş düğmesine, sonra "Ana Ekrana Ekle"ye dokun.</p><p><b>Android:</b> Chrome\'da sağ üstteki üç noktaya, sonra "Uygulamayı yükle" ya da "Ana ekrana ekle"ye dokun.</p>'+
     '<p class="small muted">Kurunca FARM telefonda kendi simgesiyle, diğer uygulamalar gibi açılır.</p></div></section>';
@@ -829,6 +942,7 @@ document.addEventListener("click",function(ev){
   if(a==="filter"){dropFilter=d.f;render();return;}
   if(a==="ek-ask"){ekAsk();return;}
   if(a==="save-retry"){save();return;}
+  if(a==="panel-link"){if(isAdmin())panelForm();return;}
   if(a==="copy-code"){
     if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(cur.join_code).then(function(){toast("Kod kopyalandı");},function(){toast("Kopyalanamadı, kodu elle yaz");});
     else toast("Kopyalanamadı, kodu elle yaz");
@@ -841,6 +955,14 @@ document.addEventListener("click",function(ev){
   else if(a==="m-role"){if(sure(t))memberSet(d.u,{p_role:d.r},d.r==="admin"?"Yönetici yapıldı":"Üye yapıldı");}
   else if(a==="m-pw")pwGiveForm(d.n,function(p){return api("farm_member_password",{p_group:cur.id,p_user:d.u,p_new:p});});
   else if(a==="group-settings")groupForm();
+  else if(a==="feed-toggle"){
+    t.disabled=true;
+    api("farm_feed_set",{p_group:cur.id,p_enabled:!(cur.feed&&cur.feed.enabled)}).then(function(j){cur.feed=j;render();toast(j.enabled?"Otomatik ekleme açıldı":"Otomatik ekleme durduruldu");},function(e){t.disabled=false;fail(e);});
+  }
+  else if(a==="feed-key"){
+    if(cur.feed&&cur.feed.exists&&!sure(t,"Eski anahtar çalışmaz. Emin misin?"))return;
+    api("farm_feed_set",{p_group:cur.id,p_new_key:true}).then(function(j){var k=j.key;delete j.key;cur.feed=j;render();keyDialog(k);},fail);
+  }
   else if(a==="new-char"){if(!state.people.length&&!state.group.mgrName){toast("Önce Hesap sayfasındaki Grup ayarlarından kişileri yaz");return;}charForm({id:nextId(state.chars),nick:"",cls:"",owner:state.people[0]||state.group.mgrName,share:1,role:"Farm",entryCash:0,note:""});}
   else if(a==="new-drop")dropForm(null);
   else if(a==="new-exp")expForm(null);
@@ -859,6 +981,13 @@ document.addEventListener("visibilitychange",function(){
   if(saving||unsaved||(dlg&&dlg.open))return;
   if(cur&&state)openGroup(cur.id).catch(function(e){if(e.code==="auth")fail(e);}); else start();
 });
+setInterval(function(){
+  if(document.hidden||!sess.token||!cur||!state||saving||unsaved||(dlg&&dlg.open)||Date.now()-lastLoad<85000)return;
+  api("farm_tick",{p_group:cur.id}).then(function(j){
+    lastLoad=Date.now();
+    if(j&&j.version!==cur.version&&!saving&&!unsaved&&!(dlg&&dlg.open))return openGroup(cur.id);
+  }).catch(function(e){if(e&&e.code==="auth")fail(e);});
+},90000);
 if(!CFG.url){$("app").innerHTML='<div class="wrap" style="padding-block:40px"><p class="muted">Uygulama henüz kurulmadı.</p></div>';}
 else{
   render(); start();
