@@ -50,6 +50,17 @@ button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparen
 .btn.sm { min-height: 40px; padding: 6px 12px; font-size: 14px; }
 .btn.sel.go { background: var(--ok-bg); border-color: var(--ok); }
 .btn.sel.stop { background: var(--bad-bg); border-color: var(--bad); }
+.btn.mute { color: var(--gold); }
+.btn.sel.mute { background: rgba(232,189,79,.14); border-color: var(--gold); }
+.btn.tk { justify-content: flex-start; gap: 10px; text-align: left; padding: 10px 12px; min-height: 60px; }
+.btn.tk .ic { width: 24px; height: 24px; flex: none; }
+.btn.tk .tx { display: grid; gap: 1px; min-width: 0; }
+.btn.tk .tx b { font-size: 15px; line-height: 1.2; }
+.btn.tk .tx small { font-size: 12px; font-weight: 400; color: var(--muted); line-height: 1.25; }
+.pill.mute { background: rgba(232,189,79,.14); color: var(--gold); border-color: transparent; }
+/* FARM uygulamasının Gözcü sayfasına gömülüyken: başlık ve link notu gizli, kenar boşluğu az */
+.embed header h1, .embed .ozel { display: none; }
+.embed .wrap { padding: 12px 10px 14px; }
 .btn:disabled { opacity: .5; }
 .btn:active { transform: translateY(1px); }
 .btn:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
@@ -82,7 +93,7 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
 .toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 11px 15px; border-radius: 12px; font-size: 14px; font-weight: 600; width: max-content; max-width: calc(100% - 32px); box-shadow: 0 8px 28px rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: opacity .2s; }
 .toast.show { opacity: 1; }
 .lock { text-align: center; padding: 40px 10px; display: grid; gap: 10px; }
-@media (max-width: 370px) { .btns.three { grid-template-columns: 1fr 1fr; } .form { grid-template-columns: 1fr; } }
+@media (max-width: 370px) { .form { grid-template-columns: 1fr; } .btn.tk { padding: 10px 9px; gap: 8px; } }
 </style>
 </head>
 <body>
@@ -114,15 +125,26 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
 
   <section aria-labelledby="h-takip">
     <h2 id="h-takip">Takip</h2>
+    <button class="btn go tk" data-cmd="basla" data-mod="acik">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2z" fill="currentColor"/></svg>
+      <span class="tx"><b>Takibi başlat</b><small>Bildirim gelir, droplar kaydedilir</small></span>
+    </button>
     <div class="btns">
-      <button class="btn go" data-cmd="basla">Takibi başlat</button>
-      <button class="btn stop" data-cmd="dur">Takibi durdur</button>
+      <button class="btn mute tk" data-cmd="sessiz" data-mod="sessiz">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 20a2.6 2.6 0 0 0 5 0"/><path d="M18 16.5H5.2c1.3-1.2 1.8-2.6 1.8-4.6V10a5 5 0 0 1 .5-2.2"/><path d="M9.3 5.8A5 5 0 0 1 17 10v1.9c0 .9.1 1.7.4 2.4"/><path d="M4 4l16 16"/></svg>
+        <span class="tx"><b>Sessiz</b><small>Bildirim yok, kayıt var</small></span>
+      </button>
+      <button class="btn stop tk" data-cmd="dur" data-mod="kapali">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="5.5" width="13" height="13" rx="2.2" fill="currentColor"/></svg>
+        <span class="tx"><b>Temelli durdur</b><small>Bildirim yok, kayıt yok</small></span>
+      </button>
     </div>
-    <p class="note">Takip durunca telefona da bilgisayara da uyarı gelmez, droplar sessizce kaydedilir. PC başındayım: bu süre bitince takip kendisi açılır.</p>
+    <p class="note">Sessiz: droplar yazılmaya devam eder, sadece telefon ve ekran uyarısı gelmez. Temelli durdur: hiçbir şey yazılmaz (ne resim, ne liste, ne uygulama).</p>
+    <p class="note">Süreli sessiz (süre bitince takip kendisi başlar):</p>
     <div class="btns three">
-      <button class="btn" data-cmd="pc başındayım 1">1 saat</button>
-      <button class="btn" data-cmd="pc başındayım 2">2 saat</button>
-      <button class="btn" data-cmd="pc başındayım 4">4 saat</button>
+      <button class="btn sm" data-cmd="pc başındayım 1">1 saat</button>
+      <button class="btn sm" data-cmd="pc başındayım 2">2 saat</button>
+      <button class="btn sm" data-cmd="pc başındayım 4">4 saat</button>
     </div>
   </section>
 
@@ -149,13 +171,14 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
     <div class="feed" id="feed"><div class="empty">Henüz bildirim yok.</div></div>
   </section>
 
-  <p class="note">Bu sayfanın linki sana özel. Kimseyle paylaşma: bilen kişi gözcüye komut gönderebilir.</p>
+  <p class="note ozel">Bu sayfanın linki sana özel. Kimseyle paylaşma: bilen kişi gözcüye komut gönderebilir.</p>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 (function () {
   'use strict';
+  try { if (window.self !== window.top) document.documentElement.classList.add('embed'); } catch (e) { document.documentElement.classList.add('embed'); }
   var NTFY = 'https://ntfy.sh/';
   var KEY = 'gozcu-panel-konular';
 
@@ -201,6 +224,8 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
 
   var toastTimer = null;
   function toast(t, ms) {
+    // uygulamaya gömülüyken mesajı uygulama gösterir (bu sayfa uzun olduğu için alttaki kutu görünmeyebilir)
+    if (document.documentElement.classList.contains('embed')) { try { window.parent.postMessage({ gozcuToast: String(t) }, location.origin); return; } catch (e) {} }
     var e = $('toast'); e.textContent = t; e.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { e.classList.remove('show'); }, ms || 3500);
   }
@@ -292,22 +317,33 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
     });
   }
 
+  /* Üç durum: acik (bildirim + kayıt), sessiz (bildirim yok, kayıt var), kapali (temelli durdu: kayıt da yok). */
   function takipDurumu() {
     var m = bul(function (x) {
       var t = title(x);
-      return t === 'Durum' || /^Takip (durdu|başladı|kendiliğinden açıldı|zaten açık|zaten kapalı)/.test(t) || t === 'Alıcı kapatıldı';
+      return t === 'Durum' || /^Takip (durdu|başladı|kendiliğinden açıldı|zaten|sessizde|temelli)/.test(t) || t === 'Alıcı kapatıldı';
     });
     if (!m) return null;
-    var t = title(m);
-    if (t === 'Durum') { var r = /Takip: (açık|kapalı[^\n]*)/.exec(m.message || ''); return r ? { acik: r[1] === 'açık', ek: r[1] !== 'açık' ? r[1].replace(/^kapalı,?\s*/, '') : '' } : null; }
-    if (t === 'Alıcı kapatıldı') return { acik: false, ek: 'alıcı kapalı' };
-    if (/durdu|zaten kapalı/.test(t)) { var s = /Saat (\d\d:\d\d)/.exec(m.message || ''); return { acik: false, ek: s ? s[1] + "'de açılacak" : '' }; }
-    return { acik: true, ek: '' };
+    var t = title(m), msg = m.message || '';
+    function ne(x) { var s = /[Ss]aat (\d\d:\d\d)/.exec(x); return s ? s[1] + "'de açılacak" : ''; }
+    if (t === 'Durum') {
+      var r = /Takip: (açık|kapalı[^\n]*)/.exec(msg); if (!r) return null;
+      if (r[1] === 'açık') return { mod: 'acik', ek: '' };
+      if (/temelli/.test(r[1])) return { mod: 'kapali', ek: '' };
+      return { mod: 'sessiz', ek: ne(r[1]) };
+    }
+    if (t === 'Alıcı kapatıldı') return { mod: 'kapali', ek: 'alıcı kapalı' };
+    if (/temelli/.test(t)) return { mod: 'kapali', ek: '' };
+    if (/sessizde|durdu|zaten kapalı/.test(t)) return { mod: 'sessiz', ek: ne(msg) };
+    return { mod: 'acik', ek: '' };
   }
   function renderTakip() {
     var p = $('takipPill'), s = takipDurumu();
-    p.className = 'pill' + (s ? (s.acik ? ' on' : ' off') : '');
-    p.textContent = s ? (s.acik ? 'Takip AÇIK' : 'Takip KAPALI' + (s.ek ? ' · ' + s.ek : '')) : 'Takip ?';
+    var ad = { acik: 'Takip AÇIK', sessiz: 'SESSİZ · kayıt var', kapali: 'DURDU · kayıt yok' };
+    p.className = 'pill' + (s ? (s.mod === 'acik' ? ' on' : s.mod === 'sessiz' ? ' mute' : ' off') : '');
+    p.textContent = s ? ad[s.mod] + (s.ek ? ' · ' + s.ek : '') : 'Takip ?';
+    var bs = document.querySelectorAll('.btn.tk');
+    for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('sel', !!s && bs[i].getAttribute('data-mod') === s.mod);
   }
 
   var UY = [ { k: 'parti', ad: 'Party', d: 'Priest partiden çıkarsa, biri girerse' }, { k: 'yer', ad: 'Yer', d: 'Farm yerinden uzaklaşırsa' }, { k: 'mob', ad: 'Mob', d: 'Başka mob kesilirse' } ];

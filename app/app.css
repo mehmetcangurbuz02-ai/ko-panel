@@ -183,6 +183,21 @@ form.stack{display:grid;gap:12px}
 .banner.ok{background:color-mix(in srgb,var(--good) 12%,transparent);border-color:color-mix(in srgb,var(--good) 40%,transparent)}
 .feedbar{display:flex;gap:8px 12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .feedbar .btn{margin-left:0;flex:none}
+.brand span strong{color:var(--fg);font-weight:600}
+.gz{display:grid}
+.gzr{display:grid;grid-template-columns:minmax(92px,30%) minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}
+.gzr .k{color:var(--muted);font-size:13px}
+.gzr .v{display:grid;gap:1px;min-width:0}
+.gzr .v b{font-size:15px}
+.gzr .v small{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.gzr.good .v b{color:var(--good)}
+.gzr.warn .v b{color:var(--warn)}
+.gzr.bad .v b{color:var(--bad)}
+.gzr .btn{padding:7px 12px;font-size:13px}
+.gzframe{display:block;width:100%;height:1500px;border:0;border-top:1px solid var(--line);background:#11141b}
+details.gzadv{display:block}
+details.gzadv summary{padding:12px 16px;font-size:13px;color:var(--muted);cursor:pointer}
+details.gzadv[open] summary{padding-bottom:6px}
 a.btn{display:inline-block;text-decoration:none}
 .shot img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line);background:#000;margin-bottom:8px}
 .card>.body p{max-width:70ch}

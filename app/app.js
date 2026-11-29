@@ -465,7 +465,7 @@ function applyMarket(){
 }
 function openGroup(id){
   return api("farm_group",{p_group:id}).then(function(j){
-    cur={id:j.id,name:j.name,role:j.role,person:j.person||"",locked:!!j.locked,version:j.version,join_code:j.join_code||"",pending:Number(j.pending)||0,active_until:j.active_until||null,feed:j.feed||null};
+    cur={id:j.id,name:j.name,role:j.role,person:j.person||"",locked:!!j.locked,version:j.version,join_code:j.join_code||"",pending:Number(j.pending)||0,active_until:j.active_until||null,feed:j.feed||null,feedAt:Date.now(),screen:j.screen||""};
     state=j.data||null; market=j.market||null; members=null; unsaved=false; mergeTries=0;
     canEdit=!!state&&(j.role==="owner"||(j.role==="admin"&&!j.locked));
     if(state){normalize();applyMarket();}
@@ -495,7 +495,7 @@ function save(){
         api("farm_group",{p_group:cur.id}).then(function(j){
           if(!j.data)throw new Error("veri yok");
           var L=JSON.parse(JSON.stringify(state));
-          cur.version=j.version; cur.feed=j.feed||null; cur.pending=Number(j.pending)||0; market=j.market||null;
+          cur.version=j.version; cur.feed=j.feed||null; cur.feedAt=Date.now(); cur.screen=j.screen||""; cur.pending=Number(j.pending)||0; market=j.market||null;
           state=j.data; normalize(); applyMarket();
           var R=JSON.parse(JSON.stringify(state));
           state=merge3(B,L,R); baseDoc=JSON.stringify(R);
@@ -556,24 +556,82 @@ function merge3(B,L,R){
 }
 
 /* ---------- gözcü: düşen itemin kendiliğinden yazılması ---------- */
+/* Alıcı iki dakikada bir "buradayım" der (ping_at). Yaş, sunucu saatiyle hesaplanır. */
+function gzAge(f){
+  if(!f||!f.ping_at)return null;
+  var a=(Date.parse(f.now)-Date.parse(f.ping_at))/1000+(Date.now()-(cur.feedAt||Date.now()))/1000;
+  return isFinite(a)?Math.max(0,a):null;
+}
+function gzLive(f){var a=gzAge(f);return a!=null&&a<390;}
+function agoTxt(s){s=Math.max(0,Math.round(s));return s<60?s+" sn önce":s<3600?Math.round(s/60)+" dk önce":s<86400?Math.round(s/3600)+" saat önce":Math.round(s/86400)+" gün önce";}
+var GZ_MOD={acik:["Takip açık","Bildirim gelir, droplar kaydedilir","good"],sessiz:["Sessiz","Bildirim yok, droplar kaydedilir","warn"],kapali:["Temelli durdu","Bildirim yok, drop kaydedilmez","bad"]};
 function feedBar(){
   var f=cur.feed; if(!f||!f.exists||!isAdmin())return "";
-  return '<div class="banner feedbar'+(f.enabled?' ok':'')+'"><span>'+(f.enabled?'Gözcü açık: düşen item kendiliğinden yazılıyor.'+(f.last_at?' Son gelen: '+esc(f.last_item||"-")+', '+fdtm(f.last_at)+'.':''):'<b>Gözcü durduruldu.</b> Düşen item yazılmıyor.')+'</span>'+
+  var live=gzLive(f), ok=f.enabled, t;
+  if(!f.enabled)t='<b>Gözcü durduruldu.</b> Düşen item buraya yazılmıyor.';
+  else if(f.ping_at&&!live){ok=false;t='<b>Gözcüden haber yok.</b> Alıcı kapalı olabilir, düşen item yazılmıyor.';}
+  else if(f.ping_at&&f.mod==="kapali"){ok=false;t='<b>Takip temelli durdurulmuş.</b> Düşen item yazılmıyor. Başlatmak için <a href="#gozcu">Gözcü</a> sayfasına git.';}
+  else t='Gözcü açık: düşen item kendiliğinden yazılıyor.'+(f.last_at?' Son gelen: '+esc(f.last_item||"-")+', '+fdtm(f.last_at)+'.':'');
+  return '<div class="banner feedbar'+(ok?' ok':'')+'"><span>'+t+'</span>'+
     (canEdit?'<button class="btn" data-act="feed-toggle">'+(f.enabled?'Durdur':'Aç')+'</button>':'')+'</div>';
 }
-function vFeedCard(){
-  var f=cur.feed||{exists:false}, pl=store.get("panel");
-  var h='<section class="card"><div class="hd"><h2>Gözcü</h2>'+(f.exists?pill(f.enabled?"Ekleme açık":"Durduruldu",f.enabled?"good":"warn"):'<span class="small muted">Bağlı değil</span>')+'</div><div class="body">';
-  if(!f.exists)h+='<p>Gözcü bağlanınca düşen itemler Droplar sayfasına kendiliğinden "Depoda" diye yazılır. Fiyatı pazardan gelir, satışı sen yazarsın.</p>';
-  else h+='<p>'+(f.last_at?'Son gelen: <b>'+esc(f.last_item||"-")+'</b>, '+fdtm(f.last_at)+'. ':'Henüz item gelmedi. ')+'Toplam '+nf0.format(f.added||0)+' item yazıldı'+(f.skipped?', durdurulmuşken '+nf0.format(f.skipped)+' item yazılmadı':'')+'.</p>';
-  if(canEdit){
-    h+='<div class="row">'+(f.exists?'<button class="btn'+(f.enabled?'':' pri')+'" data-act="feed-toggle">'+(f.enabled?'Eklemeyi durdur':'Eklemeyi aç')+'</button>':'')+'<button class="btn" data-act="feed-key">'+(f.exists?'Yeni anahtar üret':'Anahtar üret')+'</button></div>'+
-      '<p class="small muted">Durdurunca gözcünün gördüğü itemler yazılmaz; oyunda ayar yaparken durdur. Anahtar, farmın döndüğü bilgisayardaki gözcüye yazılır. Yeni anahtar üretince eskisi çalışmaz.</p>';
+/* Gözcü sayfası: durum kartı + kişisel panel (sadece gözcüyü kuran kişide). Üyeler bu sayfayı görmez. */
+function gzRow(k,v,cls,btn){return '<div class="gzr'+(cls?' '+cls:'')+'"><span class="k">'+k+'</span><span class="v">'+v+'</span>'+(btn||'')+'</div>';}
+function gzStatus(){
+  var f=cur.feed||{exists:false};
+  if(!f.exists)return '<div class="hd"><h2>Gözcü</h2><span class="small muted">Bağlı değil</span></div><div class="body"><p>Gözcü bağlanınca düşen itemler Droplar sayfasına kendiliğinden "Depoda" diye yazılır. Fiyatı pazardan gelir, satışı sen yazarsın.</p></div>';
+  var age=gzAge(f), live=gzLive(f), m=GZ_MOD[f.mod]||null;
+  var h='<div class="hd"><h2>Gözcü</h2>'+(f.ping_at?pill(live?"Bağlı":"Haber yok",live?"good":"bad"):'<span class="small muted">Alıcı henüz bağlanmadı</span>')+'</div><div class="gz">';
+  if(f.ping_at){
+    if(!live)h+=gzRow("Takip",'<b>Bilinmiyor</b><small>Alıcıdan '+agoTxt(age)+' beri haber yok. Bilgisayar ya da alıcı kapalı olabilir.</small>',"bad");
+    else if(m)h+=gzRow("Takip",'<b>'+m[0]+'</b><small>'+m[1]+'</small>',m[2]);
+    var gk;
+    if(!f.pc)gk='<b>Resim yok</b><small>Gözcü sanalından henüz resim gelmedi</small>';
+    else if(live&&Number(f.kare)<=45)gk='<b>'+esc(f.pc)+'</b><small>Oyun ekranı okunuyor</small>';
+    else gk='<b>'+esc(f.pc)+'</b><small>Son resim '+agoTxt((Number(f.kare)||0)+age)+'</small>';
+    h+=gzRow("Gözcü sanalı",gk,(live&&f.pc&&Number(f.kare)<=45)?"":"warn");
+    h+=gzRow("Alıcı",'<b>Sürüm '+esc(f.ver||"?")+'</b><small>Son haber '+agoTxt(age)+'</small>');
   }
-  h+='<div class="row">'+(pl?'<a class="btn" href="'+esc(pl)+'" target="_blank" rel="noopener">Gözcü panelini aç</a>':'')+'<button class="btn" data-act="panel-link">'+(pl?'Panel linkini değiştir':'Panel linkini kaydet')+'</button></div>'+
-    '<p class="small muted">Panel linki sadece bu telefonda saklanır. Üyeler bu bölümü görmez.</p></div></section>';
+  h+=gzRow("Uygulamaya yazma",'<b>'+(f.enabled?"Açık":"Durduruldu")+'</b><small>'+(f.last_at?'Son yazılan: '+esc(f.last_item||"-")+', '+fdtm(f.last_at):'Henüz item yazılmadı')+' · toplam '+nf0.format(f.added||0)+(f.skipped?' · durdurulmuşken gelen '+nf0.format(f.skipped):'')+'</small>',f.enabled?"":"warn",
+    canEdit?'<button class="btn'+(f.enabled?'':' pri')+'" data-act="feed-toggle">'+(f.enabled?'Durdur':'Aç')+'</button>':'');
+  return h+'</div>';
+}
+function gzPanelUrl(){
+  var p=cur&&cur.feed&&cur.feed.panel, ok=/^[A-Za-z0-9_-]{4,64}$/;
+  if(!p||!ok.test(p.k||"")||!ok.test(p.b||""))return "";
+  /* ?v=: panel sayfası güncellenince tarayıcı eskisini göstermesin */
+  return (CFG.panel||"../")+"?v=232#k="+p.k+"&b="+p.b;
+}
+function vGozcu(){
+  var f=cur.feed||{exists:false}, pl=gzPanelUrl(), old=store.get("panel");
+  var h='<section class="card" id="gz-status">'+gzStatus()+'</section>';
+  if(pl)h+='<section class="card"><div class="hd"><h2>Gözcü paneli</h2><span class="small muted">Sadece sende görünür</span></div><iframe class="gzframe" id="gz-frame" title="Gözcü paneli" data-src="'+esc(pl)+'" src="'+esc(pl)+'"></iframe></section>';
+  else if(f.exists)h+='<section class="card"><div class="hd"><h2>Gözcü paneli</h2></div><div class="empty">Panel bu hesapta görünmüyor. Panel sadece gözcüyü kuran kişide açılır.'+(old?' <a href="'+esc(old)+'" target="_blank" rel="noopener">Kayıtlı panel linkini aç</a>':'')+'</div></section>';
+  if(canEdit)h+='<details class="card gzadv"><summary>Gelişmiş</summary><div class="body"><p class="small muted">Bağlantı çalışıyorsa buraya dokunma. Yeni anahtar üretirsen eskisi çalışmaz; yenisini farmın döndüğü bilgisayardaki farm-anahtar.txt dosyasına yazman gerekir.</p>'+
+    '<div class="row"><button class="btn" data-act="feed-key">'+(f.exists?'Yeni anahtar üret':'Anahtar üret')+'</button><button class="btn" data-act="panel-link">'+(old?'Panel linkini değiştir':'Panel linkini kaydet')+'</button></div></div></details>';
   return h;
 }
+var gz={t:null,fit:null};
+function gzPaint(){var s=$("gz-status");if(s)s.innerHTML=gzStatus();}
+function gzFit(){
+  var fr=$("gz-frame"); if(!fr)return;
+  try{var d=fr.contentDocument, a=d&&d.getElementById("app"); if(a){var hh=Math.ceil(a.getBoundingClientRect().height)+28; if(hh>200&&Math.abs(hh-fr.offsetHeight)>4)fr.style.height=hh+"px";}}catch(e){}
+}
+function gzPull(){
+  if(document.hidden||!sess.token||!cur||!isAdmin())return;
+  var id=cur.id;
+  api("farm_feed_get",{p_group:id}).then(function(j){
+    if(!cur||cur.id!==id)return;
+    var before=gzPanelUrl(); cur.feed=j; cur.feedAt=Date.now();
+    if(route()!=="gozcu"||(dlg&&dlg.open))return;
+    if(gzPanelUrl()!==before||!$("gz-status"))render(); else gzPaint();
+  }).catch(function(e){if(e&&e.code==="auth")fail(e);});
+}
+function gzStart(){
+  if(!gz.fit)gz.fit=setInterval(gzFit,1200);
+  if(!gz.t){gzPull();gz.t=setInterval(gzPull,20000);}
+}
+function gzStop(){if(gz.t){clearInterval(gz.t);gz.t=null;}if(gz.fit){clearInterval(gz.fit);gz.fit=null;}}
 function keyDialog(k){
   if(!dlg){dlg=document.createElement("dialog");document.body.appendChild(dlg);}
   dlg.innerHTML='<form method="dialog"><h2>Gözcü anahtarı</h2><div class="fields"><label class="full">Anahtar<input id="fk-key" readonly value="'+esc(k)+'"></label>'+
@@ -608,6 +666,7 @@ function loadSys(){return api("farm_admin_groups").then(function(j){sys=j;render
 /* ---------- ekranlar ---------- */
 function navTabs(){
   var t=[["ozet","Özet"],["gunluk","Günlük"],["droplar","Droplar"],["masraflar","Masraflar"],["pay","Haftalık Pay"],["ekran","Ekran"]];
+  if(isAdmin())t.push(["gozcu","Gözcü"]);
   if(isAdmin())t.push(["uyeler","Üyeler"+(cur.pending?' <span class="badge">'+cur.pending+'</span>':'')]);
   t.push(["hesap","Hesap"]);
   if(sess.me.user.is_owner)t.push(["sistem","Sistem"]);
@@ -629,11 +688,13 @@ function sceneInit(){
 function render(){
   var app=$("app");
   document.body.classList.toggle("at-auth",!sess.token);
-  if(!sess.token){ekStop();sceneInit();app.innerHTML=vAuth();return;}
+  if(!sess.token){ekStop();gzStop();sceneInit();app.innerHTML=vAuth();return;}
   if(!sess.me){app.innerHTML='<div class="wrap" style="padding-block:40px"><p class="muted">'+(loadErr?esc(loadErr)+'</p><p style="margin-top:12px"><button class="btn pri" data-act="reload">Tekrar dene</button> <button class="btn" data-act="logout">Çıkış yap</button>':'Yükleniyor…')+'</p></div>';return;}
-  if(!cur||!state){ekStop();app.innerHTML=vOutside();if(sess.me.user.is_owner&&!sys)loadSys();return;}
+  if(!cur||!state){ekStop();gzStop();app.innerHTML=vOutside();if(sess.me.user.is_owner&&!sys)loadSys();return;}
   var tab=route(), g=state.group, r=calc(), pazar=state.chars.length-r.farmCount;
-  var h='<header class="top"><div class="wrap"><div class="brand"><b>'+esc(g.name)+'</b><span>'+esc(g.server)+' · Başlangıç '+fd(g.start)+' · '+r.farmCount+' farm karakteri'+(pazar?' + pazar çarı':'')+(r.hours?' · Toplam '+H(r.hours)+' saat farm':'')+'</span></div>'+
+  /* Gözcü sayfası açıkken panel yeniden yüklenmesin: sadece durum kartı tazelenir */
+  if(tab==="gozcu"){var fr0=$("gz-frame");if(fr0&&$("gz-status")&&fr0.getAttribute("data-src")===gzPanelUrl()){gzPaint();gzStart();return;}}
+  var h='<header class="top"><div class="wrap"><div class="brand"><b>FARM</b><span><strong>'+esc(g.name)+'</strong> · '+esc(g.server)+' · Başlangıç '+fd(g.start)+' · '+r.farmCount+' farm karakteri'+(pazar?' + pazar çarı':'')+(r.hours?' · Toplam '+H(r.hours)+' saat farm':'')+'</span></div>'+
     '<nav class="tabs" aria-label="Sayfalar">'+navTabs().map(function(t){return '<a href="#'+t[0]+'"'+(t[0]===tab?' aria-current="page"':'')+'>'+t[1]+'</a>';}).join("")+'</nav></div></header>';
   h+='<main class="wrap">';
   if(unsaved)h+='<div class="banner bad">Son değişiklik kaydedilemedi. <button class="btn" data-act="save-retry">Tekrar dene</button></div>';
@@ -642,13 +703,14 @@ function render(){
     if(canEdit)h+='<div class="ownerbar"><span><span class="dot" aria-hidden="true"></span>Düzenleme açık. Ekleme ve düzeltme düğmelerini sadece yönetici görür, üyeler sadece bakar.</span></div>';
     if(tab==="droplar")h+=feedBar();
     h+=DATA_TABS[tab](r);
-  }else h+=({ekran:vEkran,uyeler:vUyeler,hesap:vHesap,sistem:vSistem}[tab])();
+  }else h+=({ekran:vEkran,gozcu:vGozcu,uyeler:vUyeler,hesap:vHesap,sistem:vSistem}[tab])();
   h+='</main>';
   if(canEdit&&DATA_TABS[tab])h+='<div class="fab"><button class="btn" data-act="new-exp">+ Masraf</button><button class="btn" data-act="new-day">+ Gün</button><button class="btn pri" data-act="new-drop">+ Drop</button></div>';
   app.innerHTML=h;
   var act=app.querySelector('nav.tabs a[aria-current="page"]');
   if(act){var nv=act.parentNode;nv.scrollLeft+=act.getBoundingClientRect().left-nv.getBoundingClientRect().left-48;}
   if(tab==="ekran"){ekPaint();ekStart();}else ekStop();
+  if(tab==="gozcu")gzStart();else gzStop();
   if(tab==="uyeler"&&!members)loadMembers();
   if(tab==="sistem"&&!sys)loadSys();
 }
@@ -724,7 +786,6 @@ function vHesap(){
   var h='<section class="card"><div class="hd"><h2>Hesap</h2><span class="small muted">'+roleTxt+'</span></div><div class="body"><div class="fact"><span class="big">'+esc(u.username)+'</span><span class="eq">'+esc(u.email||"")+(cur.person?' · Çizelgede: '+esc(cur.person):'')+'</span></div>'+
     '<div class="row"><button class="btn" data-act="pw">Şifre değiştir</button><button class="btn" data-act="logout">Çıkış yap</button></div></div></section>';
   if(isAdmin())h+='<section class="card"><div class="hd"><h2>Grup</h2><span class="small muted">'+esc(untilText(cur))+'</span></div><div class="body"><div class="fact"><span class="big">'+esc(state.group.name)+'</span><span class="eq">'+esc(state.group.server)+' · Başlangıç '+fd(state.group.start)+'</span></div>'+(canEdit?'<div class="row"><button class="btn" data-act="group-settings">Grup ayarları</button></div>':'')+'</div></section>';
-  if(isAdmin())h+=vFeedCard();
   h+='<section class="card"><div class="hd"><h2>Telefona kur</h2></div><div class="body">'+(installEvt?'<div class="row"><button class="btn pri" data-act="install">Telefona kur</button></div>':'')+
     '<p><b>iPhone:</b> Safari\'de alttaki Paylaş düğmesine, sonra "Ana Ekrana Ekle"ye dokun.</p><p><b>Android:</b> Chrome\'da sağ üstteki üç noktaya, sonra "Uygulamayı yükle" ya da "Ana ekrana ekle"ye dokun.</p>'+
     '<p class="small muted">Kurunca FARM telefonda kendi simgesiyle, diğer uygulamalar gibi açılır.</p></div></section>';
@@ -749,11 +810,11 @@ function vSistem(){
 
 /* ---------- anlık ekran (gözcünün kurulu olduğu sanalın o anki resmi) ---------- */
 var ek={topic:"",msgs:[],seen:{},lastId:"",timer:null,fastUntil:0,waitFrom:0,waitT:null,text:"",kind:"",cool:0,on:false};
-function ekTopic(){var t=(state&&state.group&&state.group.screenTopic)||"";return /^[A-Za-z0-9_-]{8,64}$/.test(t)?t:"";}
+function ekTopic(){var t=(cur&&cur.screen)||(state&&state.group&&state.group.screenTopic)||"";return /^[A-Za-z0-9_-]{8,64}$/.test(t)?t:"";}
 function ekIsShot(m){return m.attachment&&(/image/.test(m.attachment.type||"")||/\.jpe?g$/i.test(m.attachment.name||""));}
 function ekIsReply(m){return ekIsShot(m)||(m.title||"").trim()==="Ekran yok";}
 function vEkran(){
-  if(!ekTopic())return '<section class="card"><div class="hd"><h2>Anlık ekran</h2></div><div class="empty">Anlık ekran bu grupta henüz kurulmadı.'+(canEdit?' Kurulunca Hesap sayfasındaki Grup ayarlarına ekran konusu yazılır.':'')+'</div></section>';
+  if(!ekTopic())return '<section class="card"><div class="hd"><h2>Anlık ekran</h2></div><div class="empty">Anlık ekran bu grupta henüz kurulmadı.'+(canEdit?' Gözcünün alıcısı uygulamaya bağlanınca kendiliğinden açılır.':'')+'</div></section>';
   return '<section class="card"><div class="hd"><h2>Anlık ekran</h2><span class="small muted" id="ek-time"></span></div><div class="body"><button class="btn pri wide" id="ek-btn" data-act="ek-ask">Ekranı göster</button><p class="small" id="ek-state" role="status" aria-live="polite"></p><div class="shot" id="ek-shot"></div></div>'+
     '<div class="ft">Dokununca oyunun o anki resmi 10 ile 30 saniye içinde gelir. Sadece gözcünün kurulu olduğu sanalın ekranı görünür. Resimler birkaç saat sonra kendiliğinden silinir.</div></section>';
 }
@@ -957,11 +1018,11 @@ document.addEventListener("click",function(ev){
   else if(a==="group-settings")groupForm();
   else if(a==="feed-toggle"){
     t.disabled=true;
-    api("farm_feed_set",{p_group:cur.id,p_enabled:!(cur.feed&&cur.feed.enabled)}).then(function(j){cur.feed=j;render();toast(j.enabled?"Otomatik ekleme açıldı":"Otomatik ekleme durduruldu");},function(e){t.disabled=false;fail(e);});
+    api("farm_feed_set",{p_group:cur.id,p_enabled:!(cur.feed&&cur.feed.enabled)}).then(function(j){cur.feed=j;cur.feedAt=Date.now();render();toast(j.enabled?"Uygulamaya yazma açıldı":"Uygulamaya yazma durduruldu");},function(e){t.disabled=false;fail(e);});
   }
   else if(a==="feed-key"){
     if(cur.feed&&cur.feed.exists&&!sure(t,"Eski anahtar çalışmaz. Emin misin?"))return;
-    api("farm_feed_set",{p_group:cur.id,p_new_key:true}).then(function(j){var k=j.key;delete j.key;cur.feed=j;render();keyDialog(k);},fail);
+    api("farm_feed_set",{p_group:cur.id,p_new_key:true}).then(function(j){var k=j.key;delete j.key;cur.feed=j;cur.feedAt=Date.now();render();keyDialog(k);},fail);
   }
   else if(a==="new-char"){if(!state.people.length&&!state.group.mgrName){toast("Önce Hesap sayfasındaki Grup ayarlarından kişileri yaz");return;}charForm({id:nextId(state.chars),nick:"",cls:"",owner:state.people[0]||state.group.mgrName,share:1,role:"Farm",entryCash:0,note:""});}
   else if(a==="new-drop")dropForm(null);
@@ -975,6 +1036,13 @@ document.addEventListener("click",function(ev){
   else if(a==="toggle-month"){toggle(state.months,d.m);commit();}
 });
 window.addEventListener("hashchange",function(){render();window.scrollTo(0,0);});
+/* Gömülü gözcü panelinin mesajları (aynı adresten, sadece o çerçeveden): uygulamanın kendi kutusunda gösterilir */
+window.addEventListener("message",function(e){
+  var fr=$("gz-frame");
+  if(!fr||e.origin!==location.origin||e.source!==fr.contentWindow||!e.data||typeof e.data.gozcuToast!=="string")return;
+  toast(e.data.gozcuToast.slice(0,200));
+  if(/^Gönderildi/.test(e.data.gozcuToast)){setTimeout(gzPull,14000);setTimeout(gzPull,30000);}
+});
 window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();installEvt=e;if(sess.me&&cur&&state&&route()==="hesap")render();});
 document.addEventListener("visibilitychange",function(){
   if(document.hidden||!sess.token||Date.now()-lastLoad<60000)return;
