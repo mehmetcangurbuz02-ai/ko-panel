@@ -186,3 +186,25 @@ form.stack{display:grid;gap:12px}
 dialog .fields p{margin:0}
 @media (max-width:640px){input,select,textarea{font-size:16px}.item select{font-size:14px}
   nav.tabs{padding-right:28px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}}
+
+/* ---- giriş ekranı: gece, kale gölgesi, dökülen yapraklar (kendi çizimimiz) ---- */
+#app{position:relative;z-index:1}
+#scene{position:fixed;inset:0;z-index:0;display:none;overflow:hidden;pointer-events:none;
+  background:radial-gradient(120% 55% at 50% 104%,rgba(214,142,52,.46) 0%,rgba(120,62,20,.2) 40%,transparent 72%),
+    radial-gradient(46% 30% at 80% 13%,rgba(226,210,170,.2) 0%,transparent 62%),
+    linear-gradient(180deg,#0a0f18 0%,#131a24 40%,#241a13 80%,#30200f 100%)}
+body.at-auth{background:#0a0f18}
+body.at-auth::before{background:#0a0f18}
+body.at-auth #scene{display:block}
+#scene .moon{position:absolute;top:9%;right:13%;width:58px;height:58px;border-radius:50%;background:radial-gradient(circle at 38% 36%,#f6eed8,#dccb9f 62%,#b8a676);box-shadow:0 0 52px 14px rgba(236,220,170,.2)}
+#scene .keep{position:absolute;left:0;right:0;bottom:0;height:min(40vh,320px);background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 170' preserveAspectRatio='xMidYMax slice'><g fill='%23070504'><path d='M0 170V126C50 112 96 130 150 122 210 113 262 128 318 118 352 112 380 120 400 114V170Z'/><rect x='128' y='86' width='150' height='44'/><path d='M128 86v-7h9v7zm18 0v-7h9v7zm18 0v-7h9v7zm18 0v-7h9v7zm18 0v-7h9v7zm18 0v-7h9v7zm18 0v-7h9v7zm18 0v-7h9v7z'/><rect x='108' y='54' width='32' height='76'/><path d='M104 54v-9h8v5h6v-5h8v5h6v-5h8v9z'/><rect x='262' y='40' width='36' height='90'/><path d='M258 40v-10h9v6h7v-6h8v6h7v-6h9v10z'/><path d='M280 30l0-18 12 6-12 5' /></g><g stroke='%23070504' stroke-width='3' fill='none' stroke-linecap='round'><path d='M44 128V86M44 104L30 88M44 97L58 82M44 90L37 76M58 82L64 72M30 88L22 84'/><path d='M356 122V84M356 100L342 88M356 94L370 80M356 88L362 74M342 88L336 78'/></g><path d='M190 130v-20a13 13 0 0 1 26 0v20z' fill='%23d08a34' opacity='.7'/><g fill='%23e8b25a' opacity='.8'><rect x='121' y='78' width='5' height='9'/><rect x='277' y='64' width='5' height='10'/><rect x='277' y='92' width='5' height='10'/></g></svg>") center bottom/cover no-repeat}
+#scene .leaf{position:absolute;top:-8vh;width:var(--s);height:var(--s);opacity:.94;will-change:transform;animation:leaf-fall var(--d) linear var(--w) infinite}
+#scene .leaf svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 1px rgba(0,0,0,.45));animation:leaf-spin calc(var(--d) / 3) ease-in-out var(--w) infinite alternate}
+@keyframes leaf-fall{0%{transform:translate3d(0,0,0)}50%{transform:translate3d(var(--x),60vh,0)}100%{transform:translate3d(calc(var(--x) * -.4),120vh,0)}}
+@keyframes leaf-spin{0%{transform:rotate(-40deg) rotateY(0deg)}100%{transform:rotate(160deg) rotateY(70deg)}}
+@media (prefers-reduced-motion:reduce){#scene .leaf{animation:none;top:var(--y)}#scene .leaf svg{animation:none;transform:rotate(35deg)}}
+body.at-auth .auth{--surface:rgba(22,17,12,.84);--sunk:rgba(8,6,4,.55);--fg:#f3ead8;--muted:#cdbfa2;--line:rgba(224,180,86,.34);--accent:#e0b456;--bad:#ffa093;color:var(--fg);color-scheme:dark}
+body.at-auth .authcard{-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 18px 48px rgba(0,0,0,.5)}
+body.at-auth .authcard .brand b{text-shadow:0 2px 14px rgba(224,180,86,.4)}
+body.at-auth .btn.pri{color:#1a1208}
+body.at-auth .seg button[aria-pressed="true"]{background:rgba(224,180,86,.2);color:var(--fg);box-shadow:none}

@@ -223,14 +223,14 @@ function vDrop(r){
   groupByDate(list).forEach(function(dt,i){
     var it=list.filter(function(x){return x.date===dt;});
     h+='<details class="grp"'+(i===0?' open':'')+'><summary><b>'+fd(dt)+'</b><span class="small muted">'+wd(dt)+'</span><span class="sum num"><b>'+nf0.format(sum(it,function(x){return x.qty;}))+'</b> drop · <b>'+M(sum(it,dropVal))+'</b></span></summary>';
-    h+='<div class="tbl"><table><thead><tr><th>Item</th><th class="r">Adet</th><th class="r">En dip fiyat</th><th class="r">Değer</th></tr></thead><tbody>';
+    h+='<div class="tbl"><table><thead><tr><th>Item</th><th class="r">Adet</th><th class="r">Güncel fiyat</th><th class="r">Değer</th></tr></thead><tbody>';
     it.forEach(function(d){
       var soldTxt=d.status==="Satıldı"?' '+fs(soldDate(d)):'';
       h+='<tr'+(canEdit?' class="click" data-act="edit-drop" data-id="'+d.id+'"':'')+'><td><div class="who"><b>'+esc(d.item)+'</b><span>'+pill(d.status,statusKind(d.status))+soldTxt+(d.note?' '+esc(d.note):'')+'</span></div></td><td class="r num">'+nf0.format(d.qty)+'</td><td class="r num">'+(Number(d.unit)?M(Number(d.unit)):(d.status==="Satıldı"?'-':'<span class="wait">bekleniyor</span>'))+'</td><td class="r num"><b>'+M(dropVal(d))+'</b></td></tr>';
     });
     h+='</tbody></table></div></details>';
   });
-  h+='<div class="ft">Her drop, düştüğü gün oyundaki pazarın en dip satış fiyatından değerlenir (25 = 25M). Satılınca gerçek satış fiyatı yazılır ve paya o girer.</div></section>';
+  h+='<div class="ft">Stoktaki item, pazarda en ucuz satanın şu anki fiyatından değerlenir (25 = 25M). Fiyat oynaktır, saatte bir yenilenir.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca gerçek satış fiyatı yazılır ve paya o girer.</div></section>';
   return h;
 }
 
@@ -291,7 +291,7 @@ function dropForm(d){
     '<label>Farm günü<input type="date" name="date" id="i-date" required value="'+esc(d.date)+'"></label>'+
     '<label>Adet<input type="number" name="qty" id="i-qty" min="1" step="1" required value="'+esc(d.qty)+'"></label>'+
     '<label class="full">Item adı<input name="item" id="i-item" required value="'+esc(d.item)+'"></label>'+
-    '<label>En dip fiyat (M, tanesi)<input type="number" name="unit" id="i-unit" min="0" step="0.1" value="'+esc(d.unit)+'"></label>'+
+    '<label>Güncel fiyat (M, tanesi)<input type="number" name="unit" id="i-unit" min="0" step="0.1" value="'+esc(d.unit)+'"></label>'+
     '<label>Durum<select name="status" id="i-status">'+["Depoda","Pazarda","Satıldı"].map(function(s){return opt(s,d.status);}).join("")+'</select></label>'+
     '<label>Satış fiyatı (M, toplam)<input type="number" name="sold" id="i-soldp" min="0" step="0.1" value="'+esc(d.sold)+'"></label>'+
     '<label>Satış tarihi<input type="date" name="soldDate" id="i-sold" value="'+esc(d.soldDate)+'"></label>'+
@@ -452,8 +452,8 @@ function applyMarket(){
     seen(m.at);
   });});
   state.drops.forEach(function(d){
-    if(d.status==="Satıldı"||Number(d.unit))return;
-    var m=it[String(d.item||"").trim()]; if(m&&m.m!=null)d.unit=Number(m.m);
+    if(d.status==="Satıldı")return;
+    var m=it[String(d.item||"").trim()]; if(m&&m.m!=null){d.unit=Number(m.m);seen(m.at);}
   });
   if(latest){var dt=new Date(latest);rt.date=iso(dt);rt.itemDate=rt.date;rt.time=String(dt.getHours()).padStart(2,"0")+":"+String(dt.getMinutes()).padStart(2,"0");rt.itemSrc="USKOBAK";rt.autoNote="Fiyatlar saatte bir kendiliğinden yenilenir.";}
 }
@@ -504,9 +504,21 @@ function navTabs(){
 }
 function route(){var h=(location.hash||"").replace("#",""),t=navTabs();for(var i=0;i<t.length;i++){if(t[i][0]===h)return h;}return "ozet";}
 
+/* Giriş ekranının arka planı: gece, kale gölgesi, dökülen yapraklar. Kendi çizimimizdir, hazır resim değildir. */
+function sceneInit(){
+  if($("scene"))return;
+  var el=document.createElement("div"), cols=["#d98a2b","#c2571f","#e0b456","#a8431a","#cf9a3a"], h='<div class="moon"></div><div class="keep"></div>';
+  el.id="scene"; el.setAttribute("aria-hidden","true");
+  for(var i=0;i<16;i++){
+    var x=(i*61+7)%100, dur=11+(i*7)%9, delay=-((i*37)%170)/10, size=14+(i*5)%13, drift=((i%2)?1:-1)*(18+(i*11)%40);
+    h+='<span class="leaf" style="left:'+x+'%;--d:'+dur+'s;--w:'+delay+'s;--s:'+size+'px;--x:'+drift+'px;--y:'+((i*53)%86+4)+'vh"><svg viewBox="0 0 24 24"><path fill="'+cols[i%5]+'" d="M12 1C7 5 4 10 5 16c1 4 4 6 7 7 3-1 6-3 7-7 1-6-2-11-7-15z"/><path d="M12 4v19" stroke="rgba(0,0,0,.35)" stroke-width="1" fill="none"/></svg></span>';
+  }
+  el.innerHTML=h; document.body.insertBefore(el,document.body.firstChild);
+}
 function render(){
   var app=$("app");
-  if(!sess.token){ekStop();app.innerHTML=vAuth();return;}
+  document.body.classList.toggle("at-auth",!sess.token);
+  if(!sess.token){ekStop();sceneInit();app.innerHTML=vAuth();return;}
   if(!sess.me){app.innerHTML='<div class="wrap" style="padding-block:40px"><p class="muted">'+(loadErr?esc(loadErr)+'</p><p style="margin-top:12px"><button class="btn pri" data-act="reload">Tekrar dene</button> <button class="btn" data-act="logout">Çıkış yap</button>':'Yükleniyor…')+'</p></div>';return;}
   if(!cur||!state){ekStop();app.innerHTML=vOutside();if(sess.me.user.is_owner&&!sys)loadSys();return;}
   var tab=route(), g=state.group, r=calc(), pazar=state.chars.length-r.farmCount;
