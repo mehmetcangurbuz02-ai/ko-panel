@@ -13,7 +13,8 @@ var nf2 = new Intl.NumberFormat("tr-TR",{minimumFractionDigits:2,maximumFraction
 
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];});}
 function sum(a,f){var t=0;for(var i=0;i<a.length;i++){t+=Number(f(a[i]))||0;}return t;}
-function M(v){if(!v)return "-";var s=nf1.format(Math.abs(v))+"M";return v<0?"−"+s:s;}
+var nf3 = new Intl.NumberFormat("tr-TR",{minimumFractionDigits:0,maximumFractionDigits:3});
+function M(v){if(!v)return "-";var a=Math.abs(v),s=a<1?nf0.format(Math.max(1,Math.round(a*1000)))+"K":(a<100?nf3:nf1).format(a)+"M";return v<0?"−"+s:s;}
 function Mcls(v){return v<0?" neg":"";}
 function GB(v){if(!v)return "-";return (v<0?"−":"")+nf2.format(Math.abs(v))+" GB";}
 function H(v){return v?nf1.format(v):"-";}
@@ -226,11 +227,11 @@ function vDrop(r){
     h+='<div class="tbl"><table><thead><tr><th>Item</th><th class="r">Adet</th><th class="r">Güncel fiyat</th><th class="r">Değer</th></tr></thead><tbody>';
     it.forEach(function(d){
       var soldTxt=d.status==="Satıldı"?' '+fs(soldDate(d)):'';
-      h+='<tr'+(canEdit?' class="click" data-act="edit-drop" data-id="'+d.id+'"':'')+'><td><div class="who"><b>'+esc(d.item)+'</b><span>'+pill(d.status,statusKind(d.status))+soldTxt+(d.src==="gozcu"?' · gözcü':'')+(d.note?' '+esc(d.note):'')+'</span></div></td><td class="r num">'+nf0.format(d.qty)+'</td><td class="r num">'+(Number(d.unit)?M(Number(d.unit)):(d.status==="Satıldı"?'-':'<span class="wait">bekleniyor</span>'))+'</td><td class="r num"><b>'+M(dropVal(d))+'</b></td></tr>';
+      h+='<tr'+(canEdit?' class="click" data-act="edit-drop" data-id="'+d.id+'"':'')+'><td><div class="who"><b>'+esc(d.item)+'</b><span>'+pill(d.status,statusKind(d.status))+soldTxt+(d.src==="gozcu"?' · gözcü':'')+(d.note?' '+esc(d.note):'')+'</span></div></td><td class="r num">'+nf0.format(d.qty)+'</td><td class="r num">'+unitCell(d)+'</td><td class="r num"><b>'+M(dropVal(d))+'</b></td></tr>';
     });
     h+='</tbody></table></div></details>';
   });
-  h+='<div class="ft">Stoktaki item, pazarda en ucuz satanın şu anki fiyatından değerlenir (25 = 25M). Fiyat oynaktır, saatte bir yenilenir.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca gerçek satış fiyatı yazılır ve paya o girer. Bir kısmını sattıysan adede sattığın kadarını yaz, kalanı depoda kalır.</div></section>';
+  h+='<div class="ft">Stoktaki itemin fiyatı pazardan kendiliğinden gelir ve saatte bir yenilenir. Tek bir pahalı satış ilanı fiyat sayılmaz: o zaman alıcıların verdiği fiyat yazılır. Pazarda fiyatı bulunamayan itemde fiyat boş kalır; dropa dokunup kendin yazarsın, elle yazılan fiyat değişmez. Yazım: 2,32M = 2.320.000, 900K = 900.000.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca gerçek satış fiyatı yazılır ve paya o girer. Bir kısmını sattıysan adede sattığın kadarını yaz, kalanı depoda kalır.</div></section>';
   return h;
 }
 
@@ -283,7 +284,7 @@ function openForm(title,body,onSave,onDelete){
   dlg.querySelector("#f-cancel").onclick=function(){dlg.close();};
   var del=dlg.querySelector("#f-del");
   if(del)del.onclick=function(){if(del.dataset.sure){onDelete();dlg.close();commit();}else{del.dataset.sure="1";del.textContent="Emin misin? Tekrar bas";}};
-  dlg.showModal();
+  dlg.showModal();coinHints(dlg);
 }
 function dropForm(d){
   var isNew=!d; d=d||{date:today(),item:"",qty:1,unit:"",status:"Depoda",sold:"",soldDate:"",note:""};
@@ -291,14 +292,16 @@ function dropForm(d){
     '<label>Farm günü<input type="date" name="date" id="i-date" required value="'+esc(d.date)+'"></label>'+
     '<label>Adet<input type="number" name="qty" id="i-qty" min="1" step="1" required value="'+esc(d.qty)+'"></label>'+
     '<label class="full">Item adı<input name="item" id="i-item" required value="'+esc(d.item)+'"></label>'+
-    '<label>Güncel fiyat (M, tanesi)<input type="number" name="unit" id="i-unit" min="0" step="0.1" value="'+esc(d.unit)+'"></label>'+
+    '<label>Güncel fiyat (M, tanesi)<input type="number" inputmode="decimal" data-coin name="unit" id="i-unit" min="0" step="0.001" placeholder="2,32" value="'+esc(d.unit)+'"></label>'+
     '<label>Durum<select name="status" id="i-status">'+["Depoda","Pazarda","Satıldı"].map(function(s){return opt(s,d.status);}).join("")+'</select></label>'+
-    '<label>Satış fiyatı (M, toplam)<input type="number" name="sold" id="i-soldp" min="0" step="0.1" value="'+esc(d.sold)+'"></label>'+
+    '<label>Satış fiyatı (M, toplam)<input type="number" inputmode="decimal" data-coin name="sold" id="i-soldp" min="0" step="0.001" value="'+esc(d.sold)+'"></label>'+
     '<label>Satış tarihi<input type="date" name="soldDate" id="i-sold" value="'+esc(d.soldDate)+'"></label>'+
     '<label class="full">Not<input name="note" id="i-note" value="'+esc(d.note)+'"></label>',
     function(f){
       var o={id:isNew?nextId(state.drops):d.id,date:f.get("date"),item:f.get("item").trim(),qty:Number(f.get("qty"))||1,unit:Number(f.get("unit"))||0,status:f.get("status"),sold:Number(f.get("sold"))||0,soldDate:f.get("soldDate")||"",note:f.get("note").trim()};
       if(d.src)o.src=d.src;
+      /* fiyatı yönetici değiştirdiyse "elle" sayılır, pazar fiyatı üstüne yazmaz; kutu boşaltılırsa pazar fiyatına döner */
+      if(o.unit&&(d.unitBy==="el"||o.unit!==(Number(d.unit)||0)))o.unitBy="el";else if(o.unit&&d.unitSrc)o.unitSrc=d.unitSrc;
       if(o.status==="Satıldı"&&!o.soldDate)o.soldDate=today();
       if(isNew)state.drops.push(o);else{
         state.drops[state.drops.indexOf(d)]=o;
@@ -312,7 +315,7 @@ function expForm(e){
     '<label>Tarih<input type="date" name="date" id="e-date" required value="'+esc(e.date)+'"></label>'+
     '<label>Adet<input type="number" name="qty" id="e-qty" min="0" step="1" value="'+esc(e.qty)+'"></label>'+
     '<label class="full">Kalem<input name="item" id="e-item" list="kalemler" required value="'+esc(e.item)+'"><datalist id="kalemler"><option value="Genie"><option value="Genie hammer"><option value="HP pot"><option value="MP pot"><option value="Aylık cash gideri"><option value="Cash (pazar çarı stoku)"><option value="Scroll"><option value="Tamir"></datalist></label>'+
-    '<label class="full">Tutar (M, toplam)<input type="number" name="amount" id="e-amount" min="0" step="0.1" required value="'+esc(e.amount)+'"></label>'+
+    '<label class="full">Tutar (M, toplam)<input type="number" inputmode="decimal" data-coin name="amount" id="e-amount" min="0" step="0.001" required value="'+esc(e.amount)+'"></label>'+
     '<label class="full">Not<input name="note" id="e-note" value="'+esc(e.note)+'"></label>',
     function(f){
       var o={id:isNew?nextId(state.expenses):e.id,date:f.get("date"),item:f.get("item").trim(),qty:Number(f.get("qty"))||0,amount:Number(f.get("amount"))||0,note:f.get("note").trim()};
@@ -454,12 +457,17 @@ function applyMarket(){
   if(market.gb&&Number(market.gb.buy)>0){rt.gbTl=Number(market.gb.buy);seen(market.gb.at);}
   state.gear.forEach(function(x){(x.prices||[]).forEach(function(p){
     var m=p.q&&it[p.q]; if(!m)return;
-    if(m.m!=null){p.m=Number(m.m);delete p.none;}else{p.m=null;p.none=true;}
+    var v=(m.s!==undefined)?m.s:m.m;                 /* alınacak eşya: pazardaki en ucuz satış ilanı */
+    if(v!=null){p.m=Number(v);delete p.none;}else{p.m=null;p.none=true;}
     seen(m.at);
   });});
+  /* stoktaki drop: sunucunun güvenli fiyatı (tek pahalı ilan fiyat sayılmaz). Elle yazılan fiyata dokunulmaz. */
   state.drops.forEach(function(d){
-    if(d.status==="Satıldı")return;
-    var m=it[String(d.item||"").trim()]; if(m&&m.m!=null){d.unit=Number(m.m);seen(m.at);}
+    if(d.status==="Satıldı"||d.unitBy==="el")return;
+    var m=it[String(d.item||"").trim()]; if(!m)return;
+    if(m.m!=null){d.unit=Number(m.m);if(m.src)d.unitSrc=m.src;else delete d.unitSrc;}
+    else{d.unit=0;delete d.unitSrc;}
+    seen(m.at);
   });
   if(latest){var dt=new Date(latest);rt.date=iso(dt);rt.itemDate=rt.date;rt.time=String(dt.getHours()).padStart(2,"0")+":"+String(dt.getMinutes()).padStart(2,"0");rt.itemSrc="USKOBAK";rt.autoNote="Fiyatlar saatte bir kendiliğinden yenilenir.";}
 }
@@ -473,7 +481,31 @@ function openGroup(id){
     store.set("gid",id); lastLoad=Date.now(); render();
   });
 }
-function commit(){render();save();}
+function commit(){applyMarket();render();save();}
+/* Droplar'da fiyat hücresi: fiyatın nereden geldiği küçük yazıyla belli olur */
+function unitCell(d){
+  if(Number(d.unit)){
+    var tag=d.status==="Satıldı"?"":(d.unitBy==="el"?"elle yazıldı":(d.unitSrc==="alis"?"alıcı fiyatı":""));
+    return M(Number(d.unit))+(tag?'<br><span class="src">'+tag+'</span>':'');
+  }
+  if(d.status==="Satıldı")return "-";
+  var m=market&&market.items&&market.items[String(d.item||"").trim()];
+  return '<span class="wait">'+(m?"fiyat yok":"bekleniyor")+'</span>';
+}
+/* para kutusunun altında tam yazım: 2,32 yazınca "= 2.320.000 oyun parası" (yanlış basamak yazılmasın) */
+function coinText(v){
+  var n=Number(String(v==null?"":v).replace(",","."));
+  if(!n||n<0)return "";
+  var c=Math.round(n*1e6);
+  return "= "+nf0.format(c)+" oyun parası"+(c>=1e8?" ("+nf2.format(c/1e8)+" GB)":"");
+}
+function coinHints(root){
+  [].forEach.call(root.querySelectorAll("input[data-coin]"),function(i){
+    var s=document.createElement("small");s.className="coin";i.parentNode.appendChild(s);
+    var u=function(){s.textContent=coinText(i.value);};
+    i.addEventListener("input",u);u();
+  });
+}
 function save(){
   if(!cur||!state||!canEdit||saving)return;
   saving=true;
@@ -600,7 +632,7 @@ function gzPanelUrl(){
   var p=cur&&cur.feed&&cur.feed.panel, ok=/^[A-Za-z0-9_-]{4,64}$/;
   if(!p||!ok.test(p.k||"")||!ok.test(p.b||""))return "";
   /* ?v=: panel sayfası güncellenince tarayıcı eskisini göstermesin */
-  return (CFG.panel||"../")+"?v=234#k="+p.k+"&b="+p.b;
+  return (CFG.panel||"../")+"?v=235#k="+p.k+"&b="+p.b;
 }
 function vGozcu(){
   var f=cur.feed||{exists:false}, pl=gzPanelUrl(), old=store.get("panel");
