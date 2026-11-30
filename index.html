@@ -42,6 +42,8 @@ h2 { font-family: var(--f-head); font-weight: 600; font-size: 13px; letter-spaci
 h2 small { text-transform: none; letter-spacing: 0; font-weight: 500; font-family: var(--f-body); }
 .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .btns.three { grid-template-columns: repeat(3, 1fr); }
+.btns.one { grid-template-columns: 1fr; }
+.btn[hidden] { display: none; }
 button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .btn { display: flex; align-items: center; justify-content: center; text-align: center; border: 1px solid var(--line); background: var(--panel-2); color: var(--fg); border-radius: 11px; padding: 10px 8px; font-weight: 600; font-size: 15px; min-height: 50px; }
 .btn.main { background: var(--gold); color: var(--gold-ink); border-color: transparent; font-size: 16px; }
@@ -82,7 +84,7 @@ button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparen
 label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
 input { font: inherit; font-size: 16px; color: var(--fg); background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 10px; width: 100%; min-width: 0; }
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.form .btn { grid-column: 1 / -1; }
+.form .btn, .form label.full { grid-column: 1 / -1; }
 .note { color: var(--muted); font-size: 13px; margin: 0; }
 .feed { display: grid; gap: 0; }
 .ev { padding: 9px 0; border-top: 1px solid var(--line); display: grid; gap: 2px; }
@@ -160,26 +162,26 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
     <button class="btn sm" data-cmd="liste">Listeyi getir</button>
     <p class="note">Zil açık olan item düşünce telefona resimli bildirim gelir.</p>
     <div class="form">
-      <label>Kısa ad<input id="kisa" autocomplete="off" autocapitalize="words" placeholder="BES"></label>
-      <label>Oyundaki tam adı<input id="tam" autocomplete="off" autocapitalize="words" placeholder="Blessed Enchant Scroll"></label>
+      <label class="full">Itemin oyundaki adı<input id="tam" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="Blessed Upgrade Scroll"></label>
       <button class="btn go" id="ekle">Item ekle</button>
     </div>
+    <p class="note">Adı, oyunda düşerken ekranda yazdığı gibi yaz. Başka bir şey yazmana gerek yok.</p>
   </section>
 
   <section aria-labelledby="h-kilit">
     <h2 id="h-kilit">Eski kayıtlar <small id="kilitTime"></small></h2>
     <div class="lines"><div id="kilitDurum">Kayıt klasörü kilitli. Kimse silemez.</div></div>
-    <div class="btns">
+    <div class="btns one" id="kilitBtns">
       <button class="btn mute tk" id="kilitAc" data-kilit="ac">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8.5 11V7.6a3.5 3.5 0 0 1 6.8-1.2"/></svg>
-        <span class="tx"><b id="kilitAcYazi">Silmeye izin ver</b><small>30 dakika açık kalır</small></span>
+        <span class="tx"><b id="kilitAcYazi">Silmeye izin ver</b><small>Kapatmazsan 30 dakika sonra kendiliğinden kilitlenir</small></span>
       </button>
-      <button class="btn go tk" id="kilitKapat" data-cmd="kilit kapat">
+      <button class="btn go tk" id="kilitKapat" data-kilit="kapat" hidden>
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11"/></svg>
-        <span class="tx"><b>Hemen kilitle</b><small>Silme kapanır</small></span>
+        <span class="tx"><b>Silmeyi kapat</b><small>Klasör hemen kilitlenir</small></span>
       </button>
     </div>
-    <p class="note">İzin verince bilgisayardaki "Drop Kayıtları" klasörü 30 dakika silmeye açılır. İstediğin günü ya da resmi kendin silersin. Süre bitince kendiliğinden kilitlenir. Program hiçbir kaydı kendisi silmez.</p>
+    <p class="note">İzin verince bilgisayardaki "Drop Kayıtları" klasörü silmeye açılır. İstediğin günü ya da resmi kendin silersin. İşin bitince "Silmeyi kapat"a dokun. Dokunmazsan 30 dakika sonra kendiliğinden kilitlenir. Program hiçbir kaydı kendisi silmez.</p>
   </section>
 
   <section aria-labelledby="h-feed">
@@ -247,7 +249,7 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
   }
 
   // ---- komut gönder ----
-  function send(cmd, btn) {
+  function send(cmd, btn, tamam) {
     if (btn) btn.disabled = true;
     fetch(NTFY + keys.k, { method: 'POST', body: cmd })
       .then(function (r) {
@@ -255,6 +257,7 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
         toast('Gönderildi: ' + cmd + '. Cevap bekleniyor…', 5000);
         fastUntil = Date.now() + 60000;
         schedule(2500);
+        if (tamam) tamam();
       })
       .catch(function () { toast('Gönderilemedi. İnternet bağlantısını kontrol et.', 5000); })
       .then(function () { if (btn) setTimeout(function () { btn.disabled = false; }, 1500); });
@@ -264,12 +267,10 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
     if (b) { ev.preventDefault(); send(b.getAttribute('data-cmd'), b); }
   });
   $('ekle').addEventListener('click', function () {
-    var k = $('kisa').value.trim(), t = $('tam').value.trim();
-    if (!k && !t) { toast('Önce item adını yaz.'); return; }
-    if (!k) k = t;
-    if (!t) t = k;
-    send('item ekle ' + k + ' = ' + t, this);
-    $('kisa').value = ''; $('tam').value = '';
+    var t = $('tam').value.replace(/=/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!t) { toast('Önce itemin oyundaki adını yaz.'); return; }
+    send('item ekle ' + t, this);
+    $('tam').value = '';
   });
 
   // ---- bildirimleri oku ----
@@ -411,7 +412,16 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
   });
 
   /* Kayıt klasörü kilidi: kilitli | acik | bekle-ac | bekle-kapat | yok (yardımcı kurulu değil) */
+  var kilitYerel = null; // tuşa basınca cevap gelene kadar gösterilen ara durum
+  function kilitCevap() {
+    var m = bul(function (x) { var t = title(x); return /^Kayıt klasörü (açıldı|kilitlendi)/.test(t) || t === 'Silme izni istendi' || t === 'Kilitleme istendi' || /^Kilit yardımcısı/.test(t); });
+    return m ? String(m.id || m.time) : '';
+  }
   function kilitDurumu() {
+    if (kilitYerel) {
+      if (Date.now() - kilitYerel.at > 180000 || kilitCevap() !== kilitYerel.ref) kilitYerel = null;
+      else return { d: kilitYerel.d, t: Math.floor(kilitYerel.at / 1000) };
+    }
     var m = bul(function (x) {
       var t = title(x);
       return /^Kayıt klasörü (açıldı|kilitlendi)/.test(t) || t === 'Silme izni istendi' || t === 'Kilitleme istendi' || /^Kilit yardımcısı/.test(t) || (t === 'Durum' && /Kayıt klasörü: /.test(x.message || ''));
@@ -437,20 +447,26 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
   function renderKilit() {
     var s = kilitDurumu(), box = $('kilitDurum'), txt, cls = '';
     if (!s || s.d === 'kilitli') txt = 'Kayıt klasörü kilitli. Kimse silemez.';
-    else if (s.d === 'acik') { txt = 'Silmeye AÇIK' + (s.saat ? ' · bitiş ' + s.saat : '') + '. Sonra kendiliğinden kilitlenir.'; cls = 'hl'; }
-    else if (s.d === 'bekle-ac') txt = 'İzin gönderildi. Klasör bir dakika içinde açılacak…';
+    else if (s.d === 'acik') { txt = 'Silmeye AÇIK. İşin bitince "Silmeyi kapat"a dokun. Dokunmazsan ' + (s.saat ? 'saat ' + s.saat + ' olunca' : 'süre bitince') + ' kendiliğinden kilitlenir.'; cls = 'hl'; }
+    else if (s.d === 'bekle-ac') { txt = 'İzin gönderildi. Klasör bir dakika içinde açılacak…'; cls = 'hl'; }
     else if (s.d === 'bekle-kapat') txt = 'Kilitleme gönderildi. Bir dakika içinde kilitlenecek…';
     else if (s.d === 'sorun') { txt = 'Kilit yardımcısı cevap vermiyor. Klasör açık kalmış olabilir.'; cls = 'hl'; }
     else txt = 'Bu bilgisayarda kilit yardımcısı kurulu değil. "KILIT KUR - cift tikla" bir kere çalıştırılmalı.';
     box.className = cls; box.textContent = txt;
     $('kilitTime').textContent = s ? zaman(s.t) : '';
-    $('kilitAc').classList.toggle('sel', !!s && s.d === 'acik');
+    // açıkken (ya da açılırken) sadece "Silmeyi kapat", kilitliyken sadece "Silmeye izin ver" görünür
+    var d = s ? s.d : 'kilitli', acik = d === 'acik' || d === 'bekle-ac', iki = d === 'sorun';
+    $('kilitAc').hidden = acik && !iki;
+    $('kilitKapat').hidden = !acik && !iki;
+    $('kilitBtns').classList.toggle('one', !iki);
   }
   // Silmeye izin ver: iki dokunuş (yanlışlıkla açılmasın)
+  function kilitAra(d) { return function () { kilitYerel = { d: d, at: Date.now(), ref: kilitCevap() }; renderKilit(); }; }
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-kilit]'); if (!b) return;
+    if (b.getAttribute('data-kilit') === 'kapat') { send('kilit kapat', b, kilitAra('bekle-kapat')); return; }
     var y = $('kilitAcYazi');
-    if (b.getAttribute('data-onay') === '1') { b.removeAttribute('data-onay'); y.textContent = 'Silmeye izin ver'; send('kilit ac 30', b); return; }
+    if (b.getAttribute('data-onay') === '1') { b.removeAttribute('data-onay'); y.textContent = 'Silmeye izin ver'; send('kilit ac 30', b, kilitAra('bekle-ac')); return; }
     b.setAttribute('data-onay', '1'); y.textContent = 'Emin misin? Bir daha dokun';
     setTimeout(function () { if (b.getAttribute('data-onay') === '1') { b.removeAttribute('data-onay'); y.textContent = 'Silmeye izin ver'; } }, 4000);
   });

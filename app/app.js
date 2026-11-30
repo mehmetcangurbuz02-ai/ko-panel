@@ -600,7 +600,7 @@ function gzPanelUrl(){
   var p=cur&&cur.feed&&cur.feed.panel, ok=/^[A-Za-z0-9_-]{4,64}$/;
   if(!p||!ok.test(p.k||"")||!ok.test(p.b||""))return "";
   /* ?v=: panel sayfası güncellenince tarayıcı eskisini göstermesin */
-  return (CFG.panel||"../")+"?v=233#k="+p.k+"&b="+p.b;
+  return (CFG.panel||"../")+"?v=234#k="+p.k+"&b="+p.b;
 }
 function vGozcu(){
   var f=cur.feed||{exists:false}, pl=gzPanelUrl(), old=store.get("panel");
