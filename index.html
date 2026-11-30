@@ -166,6 +166,22 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
     </div>
   </section>
 
+  <section aria-labelledby="h-kilit">
+    <h2 id="h-kilit">Eski kayıtlar <small id="kilitTime"></small></h2>
+    <div class="lines"><div id="kilitDurum">Kayıt klasörü kilitli. Kimse silemez.</div></div>
+    <div class="btns">
+      <button class="btn mute tk" id="kilitAc" data-kilit="ac">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8.5 11V7.6a3.5 3.5 0 0 1 6.8-1.2"/></svg>
+        <span class="tx"><b id="kilitAcYazi">Silmeye izin ver</b><small>30 dakika açık kalır</small></span>
+      </button>
+      <button class="btn go tk" id="kilitKapat" data-cmd="kilit kapat">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11"/></svg>
+        <span class="tx"><b>Hemen kilitle</b><small>Silme kapanır</small></span>
+      </button>
+    </div>
+    <p class="note">İzin verince bilgisayardaki "Drop Kayıtları" klasörü 30 dakika silmeye açılır. İstediğin günü ya da resmi kendin silersin. Süre bitince kendiliğinden kilitlenir. Program hiçbir kaydı kendisi silmez.</p>
+  </section>
+
   <section aria-labelledby="h-feed">
     <h2 id="h-feed">Son bildirimler</h2>
     <div class="feed" id="feed"><div class="empty">Henüz bildirim yok.</div></div>
@@ -342,7 +358,7 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
     var ad = { acik: 'Takip AÇIK', sessiz: 'SESSİZ · kayıt var', kapali: 'DURDU · kayıt yok' };
     p.className = 'pill' + (s ? (s.mod === 'acik' ? ' on' : s.mod === 'sessiz' ? ' mute' : ' off') : '');
     p.textContent = s ? ad[s.mod] + (s.ek ? ' · ' + s.ek : '') : 'Takip ?';
-    var bs = document.querySelectorAll('.btn.tk');
+    var bs = document.querySelectorAll('.btn.tk[data-mod]');
     for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('sel', !!s && bs[i].getAttribute('data-mod') === s.mod);
   }
 
@@ -394,6 +410,51 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
     setTimeout(function () { if (b.getAttribute('data-onay') === '1') { b.removeAttribute('data-onay'); b.textContent = 'Sil'; b.classList.remove('stop'); } }, 4000);
   });
 
+  /* Kayıt klasörü kilidi: kilitli | acik | bekle-ac | bekle-kapat | yok (yardımcı kurulu değil) */
+  function kilitDurumu() {
+    var m = bul(function (x) {
+      var t = title(x);
+      return /^Kayıt klasörü (açıldı|kilitlendi)/.test(t) || t === 'Silme izni istendi' || t === 'Kilitleme istendi' || /^Kilit yardımcısı/.test(t) || (t === 'Durum' && /Kayıt klasörü: /.test(x.message || ''));
+    });
+    if (!m) return null;
+    var t = title(m), msg = m.message || '', yas = Date.now() - m.time * 1000, s;
+    if (t === 'Kilit yardımcısı kurulu değil') return { d: 'yok', t: m.time };
+    if (/^Kilit yardımcısı/.test(t)) return { d: 'sorun', t: m.time };
+    if (t === 'Silme izni istendi') return yas < 180000 ? { d: 'bekle-ac', t: m.time } : null;
+    if (t === 'Kilitleme istendi') return yas < 180000 ? { d: 'bekle-kapat', t: m.time } : null;
+    if (t === 'Durum') {
+      var r = /Kayıt klasörü: (kilitli|silmeye açık[^\n]*)/.exec(msg);
+      if (!r || r[1] === 'kilitli' || yas > 7200000) return { d: 'kilitli', t: m.time };
+      s = /(\d\d:\d\d)/.exec(r[1]);
+      return { d: 'acik', t: m.time, saat: s ? s[1] : '' };
+    }
+    if (/kilitlendi/.test(t)) return { d: 'kilitli', t: m.time };
+    var dk = /(\d+) dakika/.exec(msg);
+    if (yas > ((dk ? +dk[1] : 30) + 3) * 60000) return { d: 'kilitli', t: m.time };
+    s = /bitiş saati (\d\d:\d\d)/.exec(msg);
+    return { d: 'acik', t: m.time, saat: s ? s[1] : '' };
+  }
+  function renderKilit() {
+    var s = kilitDurumu(), box = $('kilitDurum'), txt, cls = '';
+    if (!s || s.d === 'kilitli') txt = 'Kayıt klasörü kilitli. Kimse silemez.';
+    else if (s.d === 'acik') { txt = 'Silmeye AÇIK' + (s.saat ? ' · bitiş ' + s.saat : '') + '. Sonra kendiliğinden kilitlenir.'; cls = 'hl'; }
+    else if (s.d === 'bekle-ac') txt = 'İzin gönderildi. Klasör bir dakika içinde açılacak…';
+    else if (s.d === 'bekle-kapat') txt = 'Kilitleme gönderildi. Bir dakika içinde kilitlenecek…';
+    else if (s.d === 'sorun') { txt = 'Kilit yardımcısı cevap vermiyor. Klasör açık kalmış olabilir.'; cls = 'hl'; }
+    else txt = 'Bu bilgisayarda kilit yardımcısı kurulu değil. "KILIT KUR - cift tikla" bir kere çalıştırılmalı.';
+    box.className = cls; box.textContent = txt;
+    $('kilitTime').textContent = s ? zaman(s.t) : '';
+    $('kilitAc').classList.toggle('sel', !!s && s.d === 'acik');
+  }
+  // Silmeye izin ver: iki dokunuş (yanlışlıkla açılmasın)
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-kilit]'); if (!b) return;
+    var y = $('kilitAcYazi');
+    if (b.getAttribute('data-onay') === '1') { b.removeAttribute('data-onay'); y.textContent = 'Silmeye izin ver'; send('kilit ac 30', b); return; }
+    b.setAttribute('data-onay', '1'); y.textContent = 'Emin misin? Bir daha dokun';
+    setTimeout(function () { if (b.getAttribute('data-onay') === '1') { b.removeAttribute('data-onay'); y.textContent = 'Silmeye izin ver'; } }, 4000);
+  });
+
   function renderFeed() {
     var box = $('feed'); box.innerHTML = '';
     var list = msgs.slice(0, 25);
@@ -407,12 +468,12 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
     });
   }
 
-  function render() { renderTakip(); renderShot(); renderDurum(); renderUyari(); renderItems(); renderFeed(); }
+  function render() { renderTakip(); renderShot(); renderDurum(); renderUyari(); renderItems(); renderKilit(); renderFeed(); }
 
   render();
   poll().then(function () { schedule(15000); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) schedule(200); });
-  setInterval(function () { if (msgs.length) { renderTakip(); renderFeed(); var m = bul(function (x) { return title(x) === 'Durum'; }); if (m) $('durumTime').textContent = zaman(m.time); } }, 60000);
+  setInterval(function () { if (msgs.length) { renderTakip(); renderKilit(); renderFeed(); var m = bul(function (x) { return title(x) === 'Durum'; }); if (m) $('durumTime').textContent = zaman(m.time); } }, 60000);
 })();
 </script>
 </body>

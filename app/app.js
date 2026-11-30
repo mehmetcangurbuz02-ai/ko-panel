@@ -600,7 +600,7 @@ function gzPanelUrl(){
   var p=cur&&cur.feed&&cur.feed.panel, ok=/^[A-Za-z0-9_-]{4,64}$/;
   if(!p||!ok.test(p.k||"")||!ok.test(p.b||""))return "";
   /* ?v=: panel sayfası güncellenince tarayıcı eskisini göstermesin */
-  return (CFG.panel||"../")+"?v=232#k="+p.k+"&b="+p.b;
+  return (CFG.panel||"../")+"?v=233#k="+p.k+"&b="+p.b;
 }
 function vGozcu(){
   var f=cur.feed||{exists:false}, pl=gzPanelUrl(), old=store.get("panel");
@@ -816,7 +816,7 @@ function ekIsReply(m){return ekIsShot(m)||(m.title||"").trim()==="Ekran yok";}
 function vEkran(){
   if(!ekTopic())return '<section class="card"><div class="hd"><h2>Anlık ekran</h2></div><div class="empty">Anlık ekran bu grupta henüz kurulmadı.'+(canEdit?' Gözcünün alıcısı uygulamaya bağlanınca kendiliğinden açılır.':'')+'</div></section>';
   return '<section class="card"><div class="hd"><h2>Anlık ekran</h2><span class="small muted" id="ek-time"></span></div><div class="body"><button class="btn pri wide" id="ek-btn" data-act="ek-ask">Ekranı göster</button><p class="small" id="ek-state" role="status" aria-live="polite"></p><div class="shot" id="ek-shot"></div></div>'+
-    '<div class="ft">Dokununca oyunun o anki resmi 10 ile 30 saniye içinde gelir. Sadece gözcünün kurulu olduğu sanalın ekranı görünür. Resimler birkaç saat sonra kendiliğinden silinir.</div></section>';
+    '<div class="ft"><b>Not:</b> Canlı görüntü değildir. Amaç partinin nerede olduğunu ve karakterlerin ne yaptığını görmektir. Dokununca o anki resim 10 ile 30 saniye içinde gelir.</div></section>';
 }
 function ekPaint(){
   var box=$("ek-shot"); if(!box)return;
@@ -828,7 +828,7 @@ function ekPaint(){
   if(!m){$("ek-time").textContent="";note('Henüz resim yok. "Ekranı göster"e dokun.');return;}
   var d=new Date(m.time*1000), ago=Math.max(0,Math.round(Date.now()/1000-m.time));
   $("ek-time").textContent=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+" · "+(ago<60?ago+" sn önce":ago<3600?Math.round(ago/60)+" dk önce":Math.round(ago/3600)+" saat önce");
-  if(!ekIsShot(m)){note(m.message||"Gözcüden resim gelmiyor.");return;}
+  if(!ekIsShot(m)){note(m.message||"Şu an resim gelmiyor.");return;}
   if(m.attachment.expires&&m.attachment.expires*1000<Date.now()){note('Bu resmin süresi doldu. Yenisi için "Ekranı göster"e dokun.');return;}
   var url=String(m.attachment.url||"");
   if(url.indexOf("https://")!==0){note("Resim açılamadı.");return;}
@@ -877,7 +877,7 @@ function ekAsk(){
     if(!r.ok)throw new Error("http");
     ek.waitFrom=Math.floor(Date.now()/1000); ek.text="İstek gitti. Resim bekleniyor…"; ek.fastUntil=Date.now()+45000; ekLoop(2500);
     clearTimeout(ek.waitT);
-    ek.waitT=setTimeout(function(){if(ek.waitFrom){ek.waitFrom=0;ek.text="Cevap gelmedi. Sanal PC kapalı olabilir ya da gözcü çalışmıyor.";ek.kind="bad";ekPaint();}},45000);
+    ek.waitT=setTimeout(function(){if(ek.waitFrom){ek.waitFrom=0;ek.text="Cevap gelmedi. Bilgisayar kapalı olabilir. Biraz sonra tekrar dene.";ek.kind="bad";ekPaint();}},45000);
     ekPaint();
   }).catch(function(){ek.text="Gönderilemedi. İnternet bağlantısını kontrol et.";ek.kind="bad";ek.cool=0;ekPaint();});
   setTimeout(ekPaint,15200);
