@@ -303,7 +303,12 @@ function dropForm(d){
       /* fiyatı yönetici değiştirdiyse "elle" sayılır, pazar fiyatı üstüne yazmaz; kutu boşaltılırsa pazar fiyatına döner */
       if(o.unit&&(d.unitBy==="el"||o.unit!==(Number(d.unit)||0)))o.unitBy="el";else if(o.unit&&d.unitSrc)o.unitSrc=d.unitSrc;
       if(o.status==="Satıldı"&&!o.soldDate)o.soldDate=today();
-      if(isNew)state.drops.push(o);else{
+      if(isNew){
+        /* aynı gün, aynı isim, depoda: ayrı satır açılmaz, adet üstüne eklenir */
+        var same=o.status==="Depoda"?state.drops.filter(function(x){return x.status==="Depoda"&&x.date===o.date&&String(x.item||"").trim().toLowerCase()===o.item.toLowerCase();})[0]:null;
+        if(same){same.qty=(Number(same.qty)||0)+o.qty;if(o.unitBy==="el"){same.unit=o.unit;same.unitBy="el";delete same.unitSrc;}if(o.note&&!same.note)same.note=o.note;}
+        else state.drops.push(o);
+      }else{
         state.drops[state.drops.indexOf(d)]=o;
         if(o.status==="Satıldı"&&d.status!=="Satıldı"&&o.qty<Number(d.qty)){var rest=JSON.parse(JSON.stringify(d));rest.id=nextId(state.drops);rest.qty=Number(d.qty)-o.qty;state.drops.push(rest);}
       }
@@ -550,8 +555,13 @@ function mergeRows(B,L,R,k){
     if(inB&&!inL)return;                                      /* burada silindi */
     if(inB&&inL&&J(l[id])!==J(b[id])){                        /* burada değişti: buradaki kalır */
       out.push(l[id]); used[id]=1;
-      var dq=(Number(x.qty)||0)-(Number(b[id].qty)||0);       /* o sırada gözcü adet eklediyse ayrı satır olur */
-      if(k==="id"&&x.src==="gozcu"&&dq>0){var e=JSON.parse(J(x));e.qty=dq;e.id=null;out.push(e);}
+      var dq=(Number(x.qty)||0)-(Number(b[id].qty)||0);       /* o sırada gözcü bu satıra adet eklediyse kaybolmasın */
+      if(k==="id"&&x.status!=null&&dq>0){
+        var mine=l[id];
+        if(mine.status==="Depoda"&&mine.date===x.date&&String(mine.item||"").trim().toLowerCase()===String(x.item||"").trim().toLowerCase()){
+          mine=JSON.parse(J(mine));mine.qty=(Number(mine.qty)||0)+dq;out[out.length-1]=mine;   /* aynı satırsa üstüne eklenir */
+        }else{var e=JSON.parse(J(x));e.qty=dq;e.id=null;out.push(e);}                          /* satır değiştiyse ayrı satır olur */
+      }
       return;
     }
     out.push(x); used[id]=1;
@@ -632,7 +642,7 @@ function gzPanelUrl(){
   var p=cur&&cur.feed&&cur.feed.panel, ok=/^[A-Za-z0-9_-]{4,64}$/;
   if(!p||!ok.test(p.k||"")||!ok.test(p.b||""))return "";
   /* ?v=: panel sayfası güncellenince tarayıcı eskisini göstermesin */
-  return (CFG.panel||"../")+"?v=235#k="+p.k+"&b="+p.b;
+  return (CFG.panel||"../")+"?v=236#k="+p.k+"&b="+p.b;
 }
 function vGozcu(){
   var f=cur.feed||{exists:false}, pl=gzPanelUrl(), old=store.get("panel");
