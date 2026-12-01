@@ -114,8 +114,8 @@ function vOzet(r){
   var g=state.group, rt=rates(), mo=state.monthly||{};
   var tl=TLm(r.net);
   var h='<section class="kpis" aria-label="Genel durum">'+
-    '<div class="kpi main"><span class="lab">Temiz kar</span><span class="val num">'+M(r.net)+'</span><span class="sub num">'+GB(r.net/g.gbM)+(tl?' · '+tl:'')+'</span></div>'+
-    '<div class="kpi"><span class="lab">Farm süresi</span><span class="val num">'+(r.hours?H(r.hours)+' saat':'-')+'</span><span class="sub">'+state.days.length+' gün kaydı</span></div>'+
+    kasaKpi(r)+
+    '<div class="kpi k-hours"><span class="lab">Farm süresi</span><span class="val num">'+(r.hours?H(r.hours)+' saat':'-')+'</span><span class="sub">'+state.days.length+' gün kaydı</span></div>'+
     '<div class="kpi"><span class="lab">Satış</span><span class="val num">'+M(r.sales)+'</span><span class="sub">'+nf0.format(r.soldQty)+' item satıldı'+(r.waitQty?' · '+nf0.format(r.waitQty)+' bekliyor (yaklaşık '+M(r.waitVal)+')':'')+'</span></div>'+
     '<div class="kpi"><span class="lab">Masraf</span><span class="val num">'+M(r.exp)+'</span><span class="sub">'+state.expenses.length+' kayıt</span></div></section>';
   // paylar
@@ -231,7 +231,7 @@ function vDrop(r){
     });
     h+='</tbody></table></div></details>';
   });
-  h+='<div class="ft">Stoktaki itemin fiyatı pazardan kendiliğinden gelir ve saatte bir yenilenir. Tek bir pahalı satış ilanı fiyat sayılmaz: o zaman alıcıların verdiği fiyat yazılır. Pazarda fiyatı bulunamayan itemde fiyat boş kalır; dropa dokunup kendin yazarsın, elle yazılan fiyat değişmez. Yazım: 2,32M = 2.320.000, 900K = 900.000.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca gerçek satış fiyatı yazılır ve paya o girer. Bir kısmını sattıysan adede sattığın kadarını yaz, kalanı depoda kalır.</div></section>';
+  h+='<div class="ft">Stoktaki itemin fiyatı pazardan kendiliğinden gelir ve saatte bir yenilenir. Tek bir pahalı satış ilanı fiyat sayılmaz: o zaman alıcıların verdiği fiyat yazılır. Pazarda fiyatı bulunamayan itemde fiyat boş kalır; dropa dokunup kendin yazarsın, elle yazılan fiyat değişmez. Yazım: 2,32M = 2.320.000, 900K = 900.000.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca tanesinin cebe giren fiyatı yazılır, toplamı uygulama hesaplar ve paya o girer. Bir kısmı satıldıysa kalanı depoda kalır.</div></section>';
   return h;
 }
 
@@ -314,7 +314,7 @@ function dropForm(d){
       }
     }, isNew?null:function(){state.drops.splice(state.drops.indexOf(d),1);});
 }
-function expForm(e){
+function expForm_old(e){
   var isNew=!e; e=e||{date:today(),item:"",qty:"",amount:"",note:""};
   openForm(isNew?"Masraf ekle":"Masrafı düzenle",
     '<label>Tarih<input type="date" name="date" id="e-date" required value="'+esc(e.date)+'"></label>'+
@@ -489,6 +489,8 @@ function openGroup(id){
 function commit(){applyMarket();render();save();}
 /* Droplar'da fiyat hücresi: fiyatın nereden geldiği küçük yazıyla belli olur */
 function unitCell(d){
+  /* satılmış satırda tanesinin satış fiyatı görünür */
+  if(d.status==="Satıldı"&&Number(d.sold)&&Number(d.qty))return M(Number(d.sold)/Number(d.qty))+'<br><span class="src">satış fiyatı</span>';
   if(Number(d.unit)){
     var tag=d.status==="Satıldı"?"":(d.unitBy==="el"?"elle yazıldı":(d.unitSrc==="alis"?"alıcı fiyatı":""));
     return M(Number(d.unit))+(tag?'<br><span class="src">'+tag+'</span>':'');
@@ -510,6 +512,94 @@ function coinHints(root){
     var u=function(){s.textContent=coinText(i.value);};
     i.addEventListener("input",u);u();
   });
+}
+/* Para kutusu (satış ve masraf): sayı + K/M. "365" K = 365.000; "2,32" M = 2.320.000; 1000 ve üstü ya da 2.320.000 gibi yazılırsa tam sayı sayılır. Sonuç tam oyun parası. */
+function amtParse(v,unit){
+  var s=String(v==null?"":v).replace(/\s/g,"");
+  if(!s)return 0;
+  var n;
+  if(/^\d{1,3}(\.\d{3}){2,}$/.test(s))n=Number(s.replace(/\./g,""));
+  else{n=Number(s.replace(",","."));if(!isFinite(n)||n<=0)return 0;if(n<1000)n=n*(unit==="M"?1e6:1e3);}
+  return Math.round(n);
+}
+function amtBox(id,unit,ph){
+  return '<span class="amt"><input type="text" inputmode="decimal" autocomplete="off" name="'+id+'" id="'+id+'" required placeholder="'+ph+'"><span class="seg" role="group" aria-label="Birim">'+
+    ["K","M"].map(function(u){return '<button type="button" data-u="'+u+'" aria-pressed="'+(u===unit)+'">'+u+'</button>';}).join("")+'</span></span><input type="hidden" name="'+id+'-u" value="'+unit+'">';
+}
+/* kutu + birim düğmeleri + adet: her değişişte alttaki yazı yenilenir; anlaşılmayan fiyatla kaydedilmez */
+function amtWire(id,qtyId,hint){
+  var i=$(id),q=qtyId?$(qtyId):null,h=$(id+"-h"),u=dlg.querySelector('input[name="'+id+'-u"]');
+  function up(){
+    var c=amtParse(i.value,u.value),n=q?Math.max(1,Math.round(Number(q.value)||1)):1;
+    i.setCustomValidity(c?"":"Fiyatı yaz: 365 ve K, ya da 2,32 ve M");
+    h.textContent=c?hint(c,n):"";
+  }
+  [].forEach.call(i.parentNode.querySelectorAll(".seg button"),function(b){
+    b.onclick=function(){u.value=b.dataset.u;[].forEach.call(b.parentNode.children,function(x){x.setAttribute("aria-pressed",x===b?"true":"false");});up();i.focus();};
+  });
+  i.addEventListener("input",up);if(q)q.addEventListener("input",up);up();
+  return up;
+}
+function coins(c){return nf0.format(c);}
+/* Satış (Mehmet 01.12: "item düşmüşse oraya şu fiyata satıldı gireyim, bitti"): kaç tane, tanesi kaça; toplamı uygulama hesaplar */
+function sellForm(d){
+  var max=Math.max(1,Number(d.qty)||1),ref=Number(d.unit)||0,unit=ref>=1?"M":"K";
+  openForm(d.item,
+    '<p class="full small muted">'+nf0.format(max)+' tane '+(d.status==="Pazarda"?"pazarda":"depoda")+(ref?', güncel fiyat '+M(ref):'')+'. Sattığın kadarını yaz, kalanı depoda kalır.</p>'+
+    '<label class="full">Kaç tane sattın?<input type="number" inputmode="numeric" name="n" id="s-n" min="1" max="'+max+'" step="1" required value="'+max+'"></label>'+
+    '<label class="full">Tanesi kaça sattın? (cebe giren)'+amtBox("s-p",unit,unit==="M"?"2,32":"365")+'<small class="coin" id="s-p-h"></small></label>',
+    function(f){
+      var n=Math.min(max,Math.max(1,Math.round(Number(f.get("n"))||max))),c=amtParse(f.get("s-p"),f.get("s-p-u"));
+      var o=JSON.parse(JSON.stringify(d));
+      o.qty=n;o.status="Satıldı";o.sold=c*n/1e6;o.soldDate=today();
+      state.drops[state.drops.indexOf(d)]=o;
+      if(n<max){var rest=JSON.parse(JSON.stringify(d));rest.id=nextId(state.drops);rest.qty=max-n;state.drops.push(rest);}
+    });
+  dlg.querySelector("h2").insertAdjacentHTML("beforeend",' <span class="small muted">satıldı</span>');
+  $("f-save").textContent="Satıldı";
+  var b=document.createElement("button");b.type="button";b.className="btn";b.id="f-more";b.textContent="Düzenle";
+  b.onclick=function(){dlg.close();dropForm(d);};
+  dlg.querySelector(".actions").insertBefore(b,dlg.querySelector(".actions .r"));
+  amtWire("s-p","s-n",function(c,n){return "= tanesi "+coins(c)+" · toplam "+coins(c*n)+" ("+nf0.format(n)+" tane)";});
+  $("s-p").focus();
+}
+/* Masraf (Mehmet 01.12: "bu kadar genie aldım, şunu aldım diyeyim, düşülsün"): ne, kaç tane, tanesi kaça; kasadan düşülür */
+var EXP_QUICK=["Genie","Genie hammer","HP pot","MP pot","Görev malzemesi"];
+function expForm(e){
+  var isNew=!e;e=e||{date:today(),item:"",qty:1,amount:0,note:""};
+  var q=Math.max(1,Number(e.qty)||1),each=Number(e.amount)?Number(e.amount)/q:0,unit=each>=1?"M":"K";
+  openForm(isNew?"Masraf ekle":"Masrafı düzenle",
+    '<p class="full small muted">Kaydedince kasadan düşülür.</p>'+
+    '<div class="full chips" role="group" aria-label="Sık alınanlar">'+EXP_QUICK.map(function(k){return '<button type="button" class="chip" data-k="'+esc(k)+'">'+esc(k)+'</button>';}).join("")+'</div>'+
+    '<label class="full">Ne aldın?<input name="item" id="e-item" required value="'+esc(e.item)+'"></label>'+
+    '<label>Kaç tane?<input type="number" inputmode="numeric" name="qty" id="e-qty" min="1" step="1" required value="'+q+'"></label>'+
+    '<label>Tarih<input type="date" name="date" id="e-date" required value="'+esc(e.date)+'"></label>'+
+    '<label class="full">Tanesi kaça? (tek kalemse toplamı yaz)'+amtBox("e-p",unit,unit==="M"?"2,5":"40")+'<small class="coin" id="e-p-h"></small></label>'+
+    '<label class="full">Not<input name="note" id="e-note" value="'+esc(e.note)+'"></label>',
+    function(f){
+      var n=Math.max(1,Math.round(Number(f.get("qty"))||1)),c=amtParse(f.get("e-p"),f.get("e-p-u"));
+      var o={id:isNew?nextId(state.expenses):e.id,date:f.get("date"),item:f.get("item").trim(),qty:n,amount:c*n/1e6,note:f.get("note").trim()};
+      if(isNew)state.expenses.push(o);else state.expenses[state.expenses.indexOf(e)]=o;
+    }, isNew?null:function(){state.expenses.splice(state.expenses.indexOf(e),1);});
+  if(each)$("e-p").value=String(each>=1?each:each*1000).replace(".",",");
+  var up=amtWire("e-p","e-qty",function(c,n){return "= tanesi "+coins(c)+(n>1?" · toplam "+coins(c*n)+" ("+nf0.format(n)+" tane)":"");});
+  /* sık alınana dokununca adı yazılır, daha önce aldıysan son tane fiyatı da gelir */
+  [].forEach.call(dlg.querySelectorAll(".chips .chip"),function(b){
+    b.onclick=function(){
+      $("e-item").value=b.dataset.k;
+      var last=state.expenses.filter(function(x){return x.item===b.dataset.k&&Number(x.amount);}).sort(byDateDesc)[0];
+      if(last&&!$("e-p").value){var m=Number(last.amount)/Math.max(1,Number(last.qty)||1),u=m>=1?"M":"K";$("e-p").value=String(u==="M"?m:Math.round(m*1000*1000)/1000).replace(".",",");dlg.querySelector('.seg button[data-u="'+u+'"]').click();}
+      up();$("e-qty").focus();
+    };
+  });
+}
+/* Özet'in ana kutusu: kasadaki para = satış − masraf − ödenen paylar. Yarısı çar sahiplerinin, yarısı yöneticinin (Mehmet 01.12) */
+function kasaKpi(r){
+  var g=state.group,paid=sum(r.people,function(p){return p.paid;})+r.mgr.paid,kasa=r.net-paid;
+  var own=sum(r.people,function(p){return p.left;}),per=r.shares?own/r.shares:0,tl=TLm(kasa);
+  return '<div class="kpi main"><span class="lab">Kasa</span><span class="val num">'+M(kasa)+'</span>'+
+    '<span class="sub">'+(kasa?'Yarısı çar sahiplerinin: <b>'+M(own)+'</b>'+(r.shares?' (karakter başı '+M(per)+')':'')+'<br>Yarısı '+esc(g.mgrName)+'\'in: <b>'+M(r.mgr.left)+'</b><br>':'')+
+    GB(kasa/g.gbM)+(tl?' · '+tl:'')+(paid?' · şimdiye kadar ödenen '+M(paid):'')+'</span></div>';
 }
 function save(){
   if(!cur||!state||!canEdit||saving)return;
@@ -642,7 +732,7 @@ function gzPanelUrl(){
   var p=cur&&cur.feed&&cur.feed.panel, ok=/^[A-Za-z0-9_-]{4,64}$/;
   if(!p||!ok.test(p.k||"")||!ok.test(p.b||""))return "";
   /* ?v=: panel sayfası güncellenince tarayıcı eskisini göstermesin */
-  return (CFG.panel||"../")+"?v=236#k="+p.k+"&b="+p.b;
+  return (CFG.panel||"../")+"?v=237#k="+p.k+"&b="+p.b;
 }
 function vGozcu(){
   var f=cur.feed||{exists:false}, pl=gzPanelUrl(), old=store.get("panel");
@@ -1070,7 +1160,7 @@ document.addEventListener("click",function(ev){
   else if(a==="new-drop")dropForm(null);
   else if(a==="new-exp")expForm(null);
   else if(a==="new-day")dayForm(null);
-  else if(a==="edit-drop")dropForm(state.drops.filter(function(x){return x.id===+d.id;})[0]);
+  else if(a==="edit-drop"){var dr=state.drops.filter(function(x){return x.id===+d.id;})[0];if(dr&&dr.status!=="Satıldı")sellForm(dr);else dropForm(dr);}
   else if(a==="edit-exp")expForm(state.expenses.filter(function(x){return x.id===+d.id;})[0]);
   else if(a==="edit-day")dayForm(state.days.filter(function(x){return x.date===d.date;})[0]);
   else if(a==="edit-char")charForm(charById(+d.id));
