@@ -41,7 +41,7 @@ function farmChars(){return state.chars.filter(function(c){return Number(c.share
 function byDateDesc(a,b){return a.date<b.date?1:a.date>b.date?-1:(b.id||0)-(a.id||0);}
 
 function calc(){
-  var s=state, g=s.group, fc=farmChars();
+  var s=Object.assign({},state,{drops:state.drops.filter(function(d){return !isMS(d);})}), g=s.group, fc=farmChars();
   var sold=s.drops.filter(function(d){return d.status==="Satıldı";});
   var wait=s.drops.filter(function(d){return d.status!=="Satıldı";});
   var r={sales:sum(sold,dropVal),soldQty:sum(sold,function(d){return d.qty;}),
@@ -106,8 +106,8 @@ function render_old(){
 }
 
 function dayFigures(d){
-  var dr=state.drops.filter(function(x){return x.date===d.date;});
-  return {qty:sum(dr,function(x){return x.qty;}),val:sum(dr,dropVal),exp:sum(state.expenses.filter(function(x){return x.date===d.date;}),function(x){return x.amount;})};
+  var dr=state.drops.filter(function(x){return x.date===d.date&&!isMS(x);});
+  return {ms:sum(state.drops.filter(function(x){return x.date===d.date&&isMS(x);}),function(x){return x.qty;}),qty:sum(dr,function(x){return x.qty;}),val:sum(dr,dropVal),exp:sum(state.expenses.filter(function(x){return x.date===d.date;}),function(x){return x.amount;})};
 }
 
 function vOzet(r){
@@ -201,13 +201,13 @@ function vOzet(r){
 
 function vGunluk(r){
   var days=state.days.slice().sort(byDateDesc);
-  var h='<section class="card"><div class="hd"><h2>Günlük</h2><span class="small muted">Bütün karakterler aynı anda başlar, aynı anda bırakır</span></div><div class="tbl"><table class="daytbl"><thead><tr><th>Tarih</th><th>Saat</th><th class="r">Farm süresi</th><th>Yer</th><th class="r">Drop</th><th class="r">Masraf</th><th class="r">Sonuç</th><th>Kapanış</th></tr></thead><tbody>';
+  var h=msCard()+'<section class="card"><div class="hd"><h2>Günlük</h2><span class="small muted">Bütün karakterler aynı anda başlar, aynı anda bırakır</span></div><div class="tbl"><table class="daytbl"><thead><tr><th>Tarih</th><th>Saat</th><th class="r">Farm süresi</th><th>Yer</th><th class="r">Drop</th><th class="r">Masraf</th><th class="r">Sonuç</th><th>Kapanış</th></tr></thead><tbody>';
   if(!days.length)h+='<tr><td colspan="8" class="muted">Henüz gün kaydı yok.</td></tr>';
   days.forEach(function(d){
     var f=dayFigures(d);
     var ca=canEdit?' class="click" data-act="edit-day" data-date="'+esc(d.date)+'"':'';
     h+='<tr'+ca+'><td><b>'+fd(d.date)+'</b> <span class="small muted">'+wd(d.date)+'</span></td><td class="num" data-l="Saat">'+esc(d.start||"?")+'–'+esc(d.end||"?")+'</td><td class="r num" data-l="Farm süresi"><b>'+H(dayHours(d))+' sa</b></td><td data-l="Yer">'+esc(d.place||"-")+'</td>';
-    h+='<td class="r num" data-l="Drop">'+nf0.format(f.qty)+(f.val?' · '+M(f.val):'')+'</td><td class="r num" data-l="Masraf">'+M(f.exp)+'</td><td class="r num'+Mcls(f.val-f.exp)+'" data-l="Sonuç"><b>'+M(f.val-f.exp)+'</b></td><td>'+pill(d.closed?"Kapandı":"Açık",d.closed?"good":"warn")+'</td></tr>';
+    h+='<td class="r num" data-l="Drop">'+nf0.format(f.qty)+(f.val?' · '+M(f.val):'')+(f.ms?'<br><span class="small muted">+'+nf0.format(f.ms)+' Monster Stone</span>':'')+'</td><td class="r num" data-l="Masraf">'+M(f.exp)+'</td><td class="r num'+Mcls(f.val-f.exp)+'" data-l="Sonuç"><b>'+M(f.val-f.exp)+'</b></td><td>'+pill(d.closed?"Kapandı":"Açık",d.closed?"good":"warn")+'</td></tr>';
     var ev=(d.events||[]).map(function(e){return '<span class="hchip ev">'+esc(e)+'</span>';}).join("");
     if(ev||d.note)h+='<tr class="sub'+(canEdit?' click" data-act="edit-day" data-date="'+esc(d.date):'')+'"><td colspan="8">'+(ev?'<div class="hrow"><span class="small muted">Olaylar</span>'+ev+'</div>':'')+(d.note?'<div class="small muted" style="margin-top:4px">Not: '+esc(d.note)+'</div>':'')+'</td></tr>';
   });
@@ -218,7 +218,7 @@ function vGunluk(r){
 function groupByDate(list){var ds=[];list.forEach(function(x){if(ds.indexOf(x.date)<0)ds.push(x.date);});return ds;}
 
 function vDrop(r){
-  var list=state.drops.filter(function(d){return dropFilter==="Hepsi"||d.status===dropFilter;}).sort(byDateDesc);
+  var list=state.drops.filter(function(d){return !isMS(d)&&(dropFilter==="Hepsi"||d.status===dropFilter);}).sort(byDateDesc);
   var h='<section class="card"><div class="hd"><h2>Droplar</h2><div class="chips" role="group" aria-label="Duruma göre süz">'+["Hepsi","Depoda","Pazarda","Satıldı"].map(function(f){return '<button class="chip" data-act="filter" data-f="'+f+'" aria-pressed="'+(f===dropFilter)+'">'+f+'</button>';}).join("")+'</div></div>';
   if(!list.length)h+='<div class="empty">Bu listede drop yok.</div>';
   groupByDate(list).forEach(function(dt,i){
@@ -231,7 +231,7 @@ function vDrop(r){
     });
     h+='</tbody></table></div></details>';
   });
-  h+='<div class="ft">Stoktaki itemin fiyatı pazardan kendiliğinden gelir ve saatte bir yenilenir. Tek bir pahalı satış ilanı fiyat sayılmaz: o zaman alıcıların verdiği fiyat yazılır. Pazarda fiyatı bulunamayan itemde fiyat boş kalır; dropa dokunup kendin yazarsın, elle yazılan fiyat değişmez. Yazım: 2,32M = 2.320.000, 900K = 900.000.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca tanesinin cebe giren fiyatı yazılır, toplamı uygulama hesaplar ve paya o girer. Bir kısmı satıldıysa kalanı depoda kalır.</div></section>';
+  h+='<div class="ft">Stoktaki itemin fiyatı pazardan kendiliğinden gelir ve saatte bir yenilenir. Tek bir pahalı satış ilanı fiyat sayılmaz: o zaman alıcıların verdiği fiyat yazılır. Pazarda fiyatı bulunamayan itemde fiyat boş kalır; dropa dokunup kendin yazarsın, elle yazılan fiyat değişmez. Yazım: 2,32M = 2.320.000, 900K = 900.000.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca tanesinin cebe giren fiyatı yazılır, toplamı uygulama hesaplar ve paya o girer. Bir kısmı satıldıysa kalanı depoda kalır. Monster Stone burada sayılmaz, Günlük\'te görünür.</div></section>';
   return h;
 }
 
@@ -592,6 +592,61 @@ function expForm(e){
       up();$("e-qty").focus();
     };
   });
+}
+/* Monster Stone (Mehmet 01.12: "ona girilir, ondan bir şey çıkarsa drop olarak yazılır"): drop sayılmaz, satışa ve kasaya
+   girmez. Günlük'te ne zaman kaç tane düştüğü, kaç tane kullanıldığı ve elimizde kaç tane olduğu görünür.
+   Yönetici elimizdeki sayıyı yazar: azsa fark kullanıldı sayılır (en eski düşenden), fazlaysa önce bugün kullanıldı
+   denenler geri sayılır (yanlış yazılmışsa düzelsin), yetmezse bugüne yeni satır açılır. Satır silinmez. */
+function isMS(d){return /^monster\s*stone\b/i.test(String(d&&d.item||"").trim());}
+function msInHand(d){return isMS(d)&&d.status!=="Kullanıldı"&&d.status!=="Satıldı";}
+function msHand(){return sum(state.drops.filter(msInHand),function(d){return d.qty;});}
+function msCard(){
+  var rows=state.drops.filter(isMS);
+  if(!rows.length&&!canEdit)return "";
+  var by={};
+  function at(k){if(!by[k])by[k]={d:0,u:0};return by[k];}
+  rows.forEach(function(d){
+    var q=Number(d.qty)||0;
+    if(d.date)at(d.date).d+=q;
+    if(d.status==="Kullanıldı"&&d.usedDate)at(d.usedDate).u+=q;
+  });
+  var ds=Object.keys(by).sort().reverse(),hand=msHand();
+  var h='<section class="card ms"><div class="hd"><h2>Monster Stone</h2>'+(canEdit?'<button class="chip" data-act="ms-count">Elimizdeki sayıyı yaz</button>':'')+'</div>'+
+    '<div class="ms-hand"><span class="small muted">Elimizde (depoda)</span><b class="num">'+nf0.format(hand)+'</b></div>';
+  if(ds.length){
+    h+='<div class="tbl"><table><thead><tr><th>Tarih</th><th class="r">Düşen</th><th class="r">Kullanılan</th></tr></thead><tbody>';
+    ds.forEach(function(k){h+='<tr><td><b>'+fd(k)+'</b> <span class="small muted">'+wd(k)+'</span></td><td class="r num">'+(by[k].d?nf0.format(by[k].d):'-')+'</td><td class="r num">'+(by[k].u?nf0.format(by[k].u):'-')+'</td></tr>';});
+    h+='</tbody></table></div>';
+  }else h+='<div class="empty">Henüz Monster Stone düşmedi.</div>';
+  return h+'<div class="ft">Monster Stone drop sayılmaz, satışa ve kasaya girmez. Girilince içinden çıkan item drop olarak yazılır.</div></section>';
+}
+function msSet(target){
+  var diff=msHand()-target,t=today();
+  function cp(d){return JSON.parse(JSON.stringify(d));}
+  function move(list,n,to){
+    list.forEach(function(d){
+      if(n<=0)return;
+      var q=Number(d.qty)||0,k=Math.min(n,q),o=cp(d);if(k<=0)return;
+      if(k<q){o.qty=q-k;state.drops[state.drops.indexOf(d)]=o;o=cp(d);o.id=nextId(state.drops);o.qty=k;state.drops.push(o);}
+      else state.drops[state.drops.indexOf(d)]=o;
+      o.status=to;if(to==="Kullanıldı")o.usedDate=t;else delete o.usedDate;
+      n-=k;
+    });
+    return n;
+  }
+  if(diff>0)move(state.drops.filter(msInHand).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.id||0)-(b.id||0);}),diff,"Kullanıldı");
+  else if(diff<0){
+    var add=move(state.drops.filter(function(d){return isMS(d)&&d.status==="Kullanıldı"&&d.usedDate===t;}).sort(function(a,b){return (b.id||0)-(a.id||0);}),-diff,"Depoda");
+    if(add>0)state.drops.push({id:nextId(state.drops),date:t,item:"Monster Stone",qty:add,unit:0,status:"Depoda",sold:0,soldDate:"",note:"elle sayıldı"});
+  }
+}
+function msForm(){
+  var n=msHand();
+  openForm("Monster Stone",
+    '<p class="full small muted">Uygulamada elimizde '+nf0.format(n)+' tane görünüyor. Oyunda kaç tane varsa onu yaz: azsa farkı kullanıldı sayılır, fazlaysa eklenir.</p>'+
+    '<label class="full">Elimizde kaç Monster Stone var?<input type="number" inputmode="numeric" name="n" id="ms-n" min="0" step="1" required value="'+n+'"></label>',
+    function(f){msSet(Math.max(0,Math.round(Number(f.get("n"))||0)));});
+  $("f-save").textContent="Kaydet";$("ms-n").select();
 }
 /* Özet'in ana kutusu: kasadaki para = satış − masraf − ödenen paylar. Yarısı çar sahiplerinin, yarısı yöneticinin (Mehmet 01.12) */
 function kasaKpi(r){
@@ -1158,6 +1213,7 @@ document.addEventListener("click",function(ev){
   }
   else if(a==="new-char"){if(!state.people.length&&!state.group.mgrName){toast("Önce Hesap sayfasındaki Grup ayarlarından kişileri yaz");return;}charForm({id:nextId(state.chars),nick:"",cls:"",owner:state.people[0]||state.group.mgrName,share:1,role:"Farm",entryCash:0,note:""});}
   else if(a==="new-drop")dropForm(null);
+  else if(a==="ms-count")msForm();
   else if(a==="new-exp")expForm(null);
   else if(a==="new-day")dayForm(null);
   else if(a==="edit-drop"){var dr=state.drops.filter(function(x){return x.id===+d.id;})[0];if(dr&&dr.status!=="Satıldı")sellForm(dr);else dropForm(dr);}

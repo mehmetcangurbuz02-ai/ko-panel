@@ -241,3 +241,6 @@ dialog .fields .chips{display:flex;flex-wrap:wrap;gap:6px}
 .kpi.main .sub b{color:var(--on-steel);font-weight:700}
 /* telefonda: kasa tam genişlik, altında satış ve masraf yan yana, farm süresi en altta */
 @media (max-width:860px){.kpis .kpi.main{grid-column:1/-1}.kpis .k-hours{order:3;grid-column:1/-1}}
+/* Monster Stone kartı (Günlük) */
+.card.ms .ms-hand{display:flex;align-items:baseline;gap:10px;padding:0 16px 12px}
+.card.ms .ms-hand b{font-size:24px}
