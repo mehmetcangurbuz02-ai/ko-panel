@@ -227,7 +227,7 @@ function vDrop(r){
     h+='<div class="tbl"><table><thead><tr><th>Item</th><th class="r">Adet</th><th class="r">Güncel fiyat</th><th class="r">Değer</th></tr></thead><tbody>';
     it.forEach(function(d){
       var soldTxt=d.status==="Satıldı"?' '+fs(soldDate(d)):'';
-      h+='<tr'+(canEdit?' class="click" data-act="edit-drop" data-id="'+d.id+'"':'')+'><td><div class="who"><b>'+esc(d.item)+'</b><span>'+pill(d.status,statusKind(d.status))+soldTxt+(d.src==="gozcu"?' · gözcü':'')+(d.note?' '+esc(d.note):'')+'</span></div></td><td class="r num">'+nf0.format(d.qty)+'</td><td class="r num">'+unitCell(d)+'</td><td class="r num"><b>'+M(dropVal(d))+'</b></td></tr>';
+      h+='<tr'+(canEdit?' class="click" data-act="edit-drop" data-id="'+d.id+'"':'')+'><td><div class="who"><b>'+esc(d.item)+'</b><span>'+pill(d.status,statusKind(d.status))+soldTxt+(d.src==="gozcu"&&isAdmin()?' · gözcü':'')+(d.note?' '+esc(d.note):'')+'</span></div></td><td class="r num">'+nf0.format(d.qty)+'</td><td class="r num">'+unitCell(d)+'</td><td class="r num"><b>'+M(dropVal(d))+'</b></td></tr>';
     });
     h+='</tbody></table></div></details>';
   });
