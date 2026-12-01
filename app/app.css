@@ -296,9 +296,9 @@ header.top .brand{flex:1 1 260px}
 .nklink{font:inherit;font-family:var(--display);font-size:13px;font-weight:700;letter-spacing:.06em;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:4px;padding:10px 12px;border-radius:3px;border:1px solid #8a6a2a;background:rgba(0,0,0,.35);color:#e8c66a;cursor:pointer}
 .nklink svg{width:13px;height:13px;fill:currentColor;flex:none}
 /* video penceresi */
-dialog.nk{width:auto;max-width:calc(100vw - 16px);max-height:none;padding:0;background:#0d0906;border:1px solid #b8892f;border-radius:14px;overflow:hidden;color:#f3ead8}
+dialog.nk{width:-webkit-fit-content;width:-moz-fit-content;width:fit-content;margin:auto;max-width:calc(100vw - 16px);max-height:none;padding:0;background:#0d0906;border:1px solid #b8892f;border-radius:14px;overflow:hidden;color:#f3ead8}
 dialog.nk::backdrop{background:rgba(0,0,0,.8)}
 .nkbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 14px}
 .nkbar b{font-family:var(--display);letter-spacing:.05em;color:#e8c66a;font-size:14px}
 .nkbar .btn{padding:6px 12px;font-size:13px}
-dialog.nk video{display:block;height:calc(100vh - 110px);height:min(calc(100dvh - 76px),calc((100vw - 18px)*2.1641));aspect-ratio:780/1688;max-width:100%;background:#000}
+dialog.nk video{display:block;height:calc(100vh - 110px);height:min(calc(100dvh - 76px),calc((100vw - 18px)*2.1641));aspect-ratio:780/1688;max-width:100%;margin:0 auto;background:#000}
