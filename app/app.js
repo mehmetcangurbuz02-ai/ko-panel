@@ -859,6 +859,28 @@ function memberSet(u,args,okMsg){
 function loadSys(){return api("farm_admin_groups").then(function(j){sys=j;render();},function(e){sys={groups:[],users:[]};render();fail(e);});}
 
 /* ---------- ekranlar ---------- */
+/* Üst şerit düğmeleri (Mehmet 01.12: "uygulamayı açınca üstte yanıp sönsün nasıl kullanılır diye", "panele çıkış giriş gibi şeyler olmalı").
+   "Nasıl kullanılır?" izlenene kadar yanıp söner, izlenince sakin durur. "Çıkış" yanlışlıkla basılmasın diye iki dokunuş ister. */
+var NK_VIDEO="nasil-kullanilir.mp4?v=1", NK_POSTER="nasil-kullanilir.jpg?v=1";
+var NK_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+function topBtns(){
+  return '<div class="topbtns"><button type="button" class="tb nk'+(store.get("nk")?'':' yeni')+'" data-act="nk">'+NK_ICON+'Nasıl kullanılır?</button>'+
+    '<button type="button" class="tb" data-act="logout-ask">Çıkış</button></div>';
+}
+function nkOpen(){
+  store.set("nk","1");
+  [].forEach.call(document.querySelectorAll(".tb.nk.yeni"),function(b){b.classList.remove("yeni");});
+  var d=document.createElement("dialog"); d.className="nk"; d.setAttribute("aria-label","Nasıl kullanılır videosu");
+  d.innerHTML='<div class="nkbar"><b>Nasıl kullanılır?</b><button type="button" class="btn" data-act="nk-close">Kapat</button></div>'+
+    '<video src="'+NK_VIDEO+'" poster="'+NK_POSTER+'" controls playsinline preload="metadata"></video>';
+  document.body.appendChild(d);
+  var v=d.querySelector("video");
+  d.addEventListener("close",function(){try{v.pause();}catch(e){} d.remove();});
+  d.addEventListener("click",function(ev){if(ev.target===d)d.close();});
+  d.showModal();
+  try{var p=v.play(); if(p&&p.catch)p.catch(function(){});}catch(e){}
+}
+function doLogout(){var tk=sess.token;dropSession();render();if(tk)rpc("farm_logout",{p_token:tk}).catch(function(){});}
 function navTabs(){
   var t=[["ozet","Özet"],["gunluk","Günlük"],["droplar","Droplar"],["masraflar","Masraflar"],["pay","Haftalık Pay"],["ekran","Ekran"]];
   if(isAdmin())t.push(["gozcu","Gözcü"]);
@@ -917,7 +939,7 @@ function render(){
   var tab=route(), g=state.group, r=calc(), pazar=state.chars.length-r.farmCount;
   /* Gözcü sayfası açıkken panel yeniden yüklenmesin: sadece durum kartı tazelenir */
   if(tab==="gozcu"){var fr0=$("gz-frame");if(fr0&&$("gz-status")&&fr0.getAttribute("data-src")===gzPanelUrl()){gzPaint();gzStart();return;}}
-  var h='<header class="top"><div class="wrap"><div class="brand"><b>FARM</b><span><strong>'+esc(g.name)+'</strong> · '+esc(g.server)+' · Başlangıç '+fd(g.start)+' · '+r.farmCount+' farm karakteri'+(pazar?' + pazar çarı':'')+(r.hours?' · Toplam '+H(r.hours)+' saat farm':'')+'</span></div>'+
+  var h='<header class="top"><div class="wrap"><div class="brand"><div class="bt"><b>FARM</b>'+topBtns()+'</div><span><strong>'+esc(g.name)+'</strong> · '+esc(g.server)+' · Başlangıç '+fd(g.start)+' · '+r.farmCount+' farm karakteri'+(pazar?' + pazar çarı':'')+(r.hours?' · Toplam '+H(r.hours)+' saat farm':'')+'</span></div>'+
     '<nav class="tabs" aria-label="Sayfalar">'+navTabs().map(function(t){return '<a href="#'+t[0]+'"'+(t[0]===tab?' aria-current="page"':'')+'>'+t[1]+'</a>';}).join("")+'</nav></div></header>';
   h+='<main class="wrap">';
   if(unsaved)h+='<div class="banner bad">Son değişiklik kaydedilemedi. <button class="btn" data-act="save-retry">Tekrar dene</button></div>';
@@ -948,7 +970,8 @@ function vAuth(){
     '<label>Şifre<input name="p" id="a-p" type="password" autocomplete="'+(reg?'new-password':'current-password')+'" maxlength="72"></label>'+
     (reg?'<label>Şifre (tekrar)<input name="p2" id="a-p2" type="password" autocomplete="new-password" maxlength="72"></label>':'')+
     '<p class="err" role="alert"></p><button class="btn pri wide" type="submit">'+(reg?'Kayıt ol':'Giriş yap')+'</button></form>'+
-    '<p class="small muted">'+(reg?'Kullanıcı adı en az 3 harf: küçük harf ve rakam. Şifre en az 6 harf. Kayıttan sonra sana verilen grup kodunu girersin. Yönetici onaylayınca çizelgeyi görürsün.':'Şifreni unuttuysan grup yöneticine yaz, sana yeni şifre verir.')+'</p></section></main>';
+    '<p class="small muted">'+(reg?'Kullanıcı adı en az 3 harf: küçük harf ve rakam. Şifre en az 6 harf. Kayıttan sonra sana verilen grup kodunu girersin. Yönetici onaylayınca çizelgeyi görürsün.':'Şifreni unuttuysan grup yöneticine yaz, sana yeni şifre verir.')+'</p>'+
+    '<button type="button" class="nklink" data-act="nk">'+NK_ICON+'Nasıl kullanılır? Videoyu izle</button></section></main>';
 }
 function joinCard(title){
   return '<section class="card"><div class="hd"><h2>'+title+'</h2></div><div class="body"><form class="stack" data-form="join" novalidate>'+
@@ -965,7 +988,7 @@ function groupRows(list){
 function vOutside(){
   var u=sess.me.user, gs=sess.me.groups;
   var pend=gs.filter(function(g){return g.status==="pending";}), rest=gs.filter(function(g){return g.status!=="pending";});
-  var h='<header class="top"><div class="wrap"><div class="brand"><b>FARM</b><span>'+esc(u.username)+'</span></div></div></header><main class="wrap narrow">';
+  var h='<header class="top"><div class="wrap"><div class="brand"><div class="bt"><b>FARM</b>'+topBtns()+'</div><span>'+esc(u.username)+'</span></div></div></header><main class="wrap narrow">';
   if(cur&&cur.locked)h+='<div class="banner"><b>'+esc(cur.name)+'</b> grubunun süresi doldu. Yeniden açılması için grup yöneticine yaz.</div>';
   if(pend.length)h+='<section class="card"><div class="hd"><h2>Onay bekleniyor</h2></div><div class="body">'+pend.map(function(g){return '<p><b>'+esc(g.name)+'</b> grubuna katılma isteğin yöneticiye gitti. Onaylayınca çizelge burada açılır.</p>';}).join("")+'<div class="row"><button class="btn pri" data-act="reload">Yenile</button></div></div></section>';
   if(rest.length)h+='<section class="card"><div class="hd"><h2>Gruplarım</h2></div><div class="list">'+groupRows(rest)+'</div></section>';
@@ -1213,7 +1236,15 @@ document.addEventListener("click",function(ev){
   var t=ev.target.closest("[data-act]"); if(!t)return;
   var a=t.dataset.act, d=t.dataset;
   if(a==="auth-mode"){authMode=d.m;render();return;}
-  if(a==="logout"){var tk=sess.token;dropSession();render();if(tk)rpc("farm_logout",{p_token:tk}).catch(function(){});return;}
+  if(a==="nk"){nkOpen();return;}
+  if(a==="nk-close"){var nd=t.closest("dialog");if(nd)nd.close();return;}
+  if(a==="logout"){doLogout();return;}
+  if(a==="logout-ask"){
+    if(d.sure){doLogout();return;}
+    d.sure="1";t.textContent="Emin misin?";t.classList.add("sure");
+    setTimeout(function(){if(t.isConnected){delete t.dataset.sure;t.textContent="Çıkış";t.classList.remove("sure");}},4000);
+    return;
+  }
   if(a==="reload"){start().then(function(){toast("Yenilendi");});return;}
   if(!sess.me)return;
   if(a==="pw"){pwSelfForm();return;}

@@ -279,3 +279,26 @@ dialog .fields .chips{display:flex;flex-wrap:wrap;gap:6px}
 /* Monster Stone kartı (Günlük) */
 .card.ms .ms-hand{display:flex;align-items:baseline;gap:10px;padding:0 16px 12px}
 .card.ms .ms-hand b{font-size:24px}
+
+/* üst şerit düğmeleri: tanıtım videosu ve çıkış */
+header.top .brand{flex:1 1 260px}
+.bt{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.topbtns{display:flex;gap:6px;flex:none}
+.tb{font:inherit;font-size:12px;font-weight:700;line-height:1;padding:7px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.tb svg{width:11px;height:11px;fill:currentColor;flex:none}
+.tb:focus-visible,.nklink:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tb.nk{border-color:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--accent)}
+.tb.nk.yeni{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.tb.sure{background:var(--bad);border-color:var(--bad);color:#fff}
+@keyframes nkpulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 65%,transparent);opacity:1}55%{box-shadow:0 0 0 7px transparent;opacity:.55}}
+@media (prefers-reduced-motion:no-preference){.tb.nk.yeni{animation:nkpulse 1.4s ease-in-out infinite}}
+/* giriş ekranındaki video bağlantısı */
+.nklink{font:inherit;font-family:var(--display);font-size:13px;font-weight:700;letter-spacing:.06em;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:4px;padding:10px 12px;border-radius:3px;border:1px solid #8a6a2a;background:rgba(0,0,0,.35);color:#e8c66a;cursor:pointer}
+.nklink svg{width:13px;height:13px;fill:currentColor;flex:none}
+/* video penceresi */
+dialog.nk{width:auto;max-width:calc(100vw - 16px);max-height:none;padding:0;background:#0d0906;border:1px solid #b8892f;border-radius:14px;overflow:hidden;color:#f3ead8}
+dialog.nk::backdrop{background:rgba(0,0,0,.8)}
+.nkbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 14px}
+.nkbar b{font-family:var(--display);letter-spacing:.05em;color:#e8c66a;font-size:14px}
+.nkbar .btn{padding:6px 12px;font-size:13px}
+dialog.nk video{display:block;height:calc(100vh - 110px);height:min(calc(100dvh - 76px),calc((100vw - 18px)*2.1641));aspect-ratio:780/1688;max-width:100%;background:#000}

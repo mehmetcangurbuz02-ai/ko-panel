@@ -13,6 +13,7 @@ self.addEventListener("activate", function (e) {
 self.addEventListener("fetch", function (e) {
   var u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin) return;
+  if (/\.mp4$/.test(u.pathname)) return;   /* video parça parça istenir, önbelleğe alınmaz: doğrudan internetten */
   e.respondWith(fetch(e.request).then(function (r) {
     if (r && r.ok) { var copy = r.clone(); caches.open(V).then(function (c) { c.put(e.request, copy); }); }
     return r;
