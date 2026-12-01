@@ -127,7 +127,7 @@ function vOzet(r){
   h+='<tr class="mgr"><td class="wrap"><div class="who"><b>'+esc(g.mgrName)+'</b><span>'+esc(g.mgrLabel)+'</span></div></td><td class="r num'+Mcls(r.mgr.earned)+'">'+M(r.mgr.earned)+'</td><td class="r num">'+M(r.mgr.paid)+'</td><td class="r num'+Mcls(r.mgr.left)+'"><b>'+M(r.mgr.left)+'</b></td></tr>';
   var tE=sum(r.people,function(p){return p.earned;})+r.mgr.earned,tP=sum(r.people,function(p){return p.paid;})+r.mgr.paid;
   h+='<tr class="total"><td>Toplam</td><td class="r num">'+M(tE)+'</td><td class="r num">'+M(tP)+'</td><td class="r num">'+M(tE-tP)+'</td></tr>';
-  h+='</tbody></table></div><div class="ft">Önce masraflar düşülür, kalan '+r.farmCount+' farm karakterine bölünür. Her payın yarısı karakterin sahibine, yarısı '+esc(g.mgrName)+'\'e gider ('+esc(g.mgrLabel)+'). Pazar çarı pay almaz. Ödeme haftalık, trade ile.</div></section>';
+  h+='</tbody></table></div><div class="ft">Önce masraflar düşülür, kalan '+r.farmCount+' farm karakterine bölünür. Her payın yarısı karakterin sahibine, yarısı '+esc(adEk(g.mgrName,"e"))+' gider ('+esc(g.mgrLabel)+'). Pazar çarı pay almaz. Ödeme haftalık, trade ile.</div></section>';
   // son günler
   var days=state.days.slice().sort(byDateDesc).slice(0,5);
   h+='<section class="card"><div class="hd"><h2>Son günler</h2><a class="small" href="#gunluk">Tümü</a></div><div class="days">';
@@ -648,12 +648,20 @@ function msForm(){
     function(f){msSet(Math.max(0,Math.round(Number(f.get("n"))||0)));});
   $("f-save").textContent="Kaydet";$("ms-n").select();
 }
+/* Ada Türkçe ek: adEk("Mehmet","in")="Mehmet'in", adEk("Orhan","in")="Orhan'ın", adEk("Ali","e")="Ali'ye".
+   Uygulama başka gruplara da gidecek; yöneticinin adı ne olursa olsun yazı doğru çıksın. */
+function adEk(ad,tip){
+  var s=String(ad==null?"":ad).trim(); if(!s)return s;
+  var k=s.toLocaleLowerCase("tr"),m=k.match(/[aeıioöuü]/g),v=m?m[m.length-1]:"e",unlu=/[aeıioöuü]$/.test(k);
+  if(tip==="e")return s+"'"+(unlu?"y":"")+("aıou".indexOf(v)>=0?"a":"e");
+  return s+"'"+(unlu?"n":"")+({a:"ı","ı":"ı",o:"u",u:"u",e:"i",i:"i","ö":"ü","ü":"ü"})[v]+"n";
+}
 /* Özet'in ana kutusu: kasadaki para = satış − masraf − ödenen paylar. Yarısı çar sahiplerinin, yarısı yöneticinin (Mehmet 01.12) */
 function kasaKpi(r){
   var g=state.group,paid=sum(r.people,function(p){return p.paid;})+r.mgr.paid,kasa=r.net-paid;
   var own=sum(r.people,function(p){return p.left;}),per=r.shares?own/r.shares:0,tl=TLm(kasa);
   return '<div class="kpi main"><span class="lab">Kasa</span><span class="val num">'+M(kasa)+'</span>'+
-    '<span class="sub">'+(kasa?'Yarısı çar sahiplerinin: <b>'+M(own)+'</b>'+(r.shares?' (karakter başı '+M(per)+')':'')+'<br>Yarısı '+esc(g.mgrName)+'\'in: <b>'+M(r.mgr.left)+'</b><br>':'')+
+    '<span class="sub">'+(kasa?'Yarısı çar sahiplerinin: <b>'+M(own)+'</b>'+(r.shares?' (karakter başı '+M(per)+')':'')+'<br>Yarısı '+esc(adEk(g.mgrName,"in"))+': <b>'+M(r.mgr.left)+'</b><br>':'')+
     GB(kasa/g.gbM)+(tl?' · '+tl:'')+(paid?' · şimdiye kadar ödenen '+M(paid):'')+'</span></div>';
 }
 function save(){
@@ -861,13 +869,41 @@ function navTabs(){
 }
 function route(){var h=(location.hash||"").replace("#",""),t=navTabs();for(var i=0;i<t.length;i++){if(t[i][0]===h)return h;}return "ozet";}
 
-/* Giriş ekranının arka planı: gece, kale gölgesi, dökülen yapraklar. Kendi çizimimizdir, hazır resim değildir. */
+/* Giriş ekranının arka planı: gün batımı, kale, nöbetçi, dökülen yapraklar, süslü çerçeve. Kendi çizimimizdir, hazır resim ya da oyun görseli değildir. */
 function sceneInit(){
   if($("scene"))return;
-  var el=document.createElement("div"), cols=["#d98a2b","#c2571f","#e0b456","#a8431a","#cf9a3a"], h='<div class="moon"></div><div class="keep"></div>';
+  var el=document.createElement("div"), cols=["#b5531c","#8f3a14","#d98a2b","#7a2f12","#c2742a"];
+  var h='<div class="sun"></div><div class="haze h1"></div><div class="haze h2"></div>'+
+    '<svg class="birds" viewBox="0 0 120 40" aria-hidden="true"><g fill="none" stroke="#5a3214" stroke-width="1.6" stroke-linecap="round"><path d="M8 20q5-7 10 0q5-7 10 0"/><path d="M44 10q4-5 8 0q4-5 8 0"/><path d="M78 24q3-4 6 0q3-4 6 0"/></g></svg>'+
+    '<svg class="hills" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">'+
+      '<path fill="#b9773a" opacity=".55" d="M0 120V44l38-26 30 20 44-40 36 34 40-22 52 30 46-36 44 28 30-16 40 26V120z"/>'+
+      '<path fill="#8a4f22" opacity=".8" d="M0 120V66c40-12 70 6 110-2 44-9 80 8 130 0 50-8 100 6 160-4V120z"/>'+
+      '<path fill="#2a1508" d="M0 120V92c50-10 90 4 150-2 60-6 120 6 180 0 30-3 50 2 70 0V120z"/></svg>'+
+    '<svg class="ruin" viewBox="0 0 90 80" aria-hidden="true"><g fill="#8a4f22"><path d="M8 80V26h11v54zM36 80V12h11v68zM5 28c0-26 45-26 45 0v7H5z"/><path d="M2 32h50v-6H2zM64 80V44l12-5v41z"/><path d="M60 46h20v-5H60z"/></g></svg>'+
+    '<svg class="fort" viewBox="0 0 170 160" aria-hidden="true"><g fill="#2a1508">'+
+      '<rect x="24" y="92" width="122" height="68"/><path d="M24 92v-9h9v9zm18 0v-9h9v9zm18 0v-9h9v9zm18 0v-9h9v9zm18 0v-9h9v9zm18 0v-9h9v9zm18 0v-9h10v9z"/>'+
+      '<rect x="8" y="58" width="32" height="102"/><path d="M4 58V47h8v6h7v-6h8v6h7v-6h8v11z"/>'+
+      '<rect x="118" y="38" width="38" height="122"/><path d="M114 38V26h10v7h8v-7h8v7h8v-7h10v12z"/>'+
+      '<path d="M136 26V0h2.200v26zM138 1c11-3 15 5 26 1v14c-11 4-15-4-26-1z"/><path d="M22 47V28h2v19zM24 29c7-2 10 3 17 1v9c-7 2-10-3-17-1z"/></g>'+
+      '<path d="M72 160v-28a13 13 0 0 1 26 0v28z" fill="#e89a3c" opacity=".9"/><g stroke="#2a1508" stroke-width="2"><path d="M78.500 121v39M85 119v41M91.500 121v39M72 138h26M72 149h26"/></g>'+
+      '<g fill="#f2b65a" opacity=".9"><rect x="21" y="76" width="5" height="11"/><rect x="134" y="60" width="6" height="12"/><rect x="134" y="92" width="6" height="12"/></g></svg>'+
+    '<svg class="knight" viewBox="0 0 120 220" aria-hidden="true"><g fill="#1c0d05">'+
+      '<path d="M95.800 14h2.800v200h-2.800zM97.200 0l5 16h-10z"/><path d="M96 20C84 15 76 26 62 20l5 13-6 13c15 5 23-5 35 0z"/>'+
+      '<path d="M46 80C30 110 28 160 33 208l22-18 1-64z"/>'+
+      '<path d="M70 35C66 20 48 18 40 30c10-4 18 0 22 8z"/>'+
+      '<path d="M52 52c0-12 10-18 18-18s18 6 18 18v14c0 4-4 6-8 6H60c-4 0-8-2-8-6z"/>'+
+      '<ellipse cx="48" cy="83" rx="11" ry="8"/><ellipse cx="92" cy="83" rx="11" ry="8"/>'+
+      '<path d="M50 78h40l-4 48H54z"/><path d="M88 80l13 20-3 18-6-2 1-14-9-12z"/>'+
+      '<path d="M54 126h32l4 26H50z"/>'+
+      '<path d="M53 150h15l-1 56 5 8H52l3-8zM72 150h16l-1 56 5 8H72l3-8z"/>'+
+      '<path d="M20 92h38v30c0 18-19 32-19 32s-19-14-19-32z"/></g>'+
+      '<path d="M25 97h28v25c0 13-14 25-14 25s-14-12-14-25z" fill="none" stroke="#d99a45" stroke-width="1.600" opacity=".85"/>'+
+      '<path d="M39 104v32M30 114h18" stroke="#d99a45" stroke-width="1.600" opacity=".7"/>'+
+      '<path d="M58 55h24" stroke="#d99a45" stroke-width="2" stroke-linecap="round" opacity=".8"/></svg>'+
+    '<i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i>';
   el.id="scene"; el.setAttribute("aria-hidden","true");
-  for(var i=0;i<16;i++){
-    var x=(i*61+7)%100, dur=11+(i*7)%9, delay=-((i*37)%170)/10, size=14+(i*5)%13, drift=((i%2)?1:-1)*(18+(i*11)%40);
+  for(var i=0;i<12;i++){
+    var x=(i*61+7)%100, dur=12+(i*7)%9, delay=-((i*37)%170)/10, size=13+(i*5)%12, drift=((i%2)?1:-1)*(18+(i*11)%40);
     h+='<span class="leaf" style="left:'+x+'%;--d:'+dur+'s;--w:'+delay+'s;--s:'+size+'px;--x:'+drift+'px;--y:'+((i*53)%86+4)+'vh"><svg viewBox="0 0 24 24"><path fill="'+cols[i%5]+'" d="M12 1C7 5 4 10 5 16c1 4 4 6 7 7 3-1 6-3 7-7 1-6-2-11-7-15z"/><path d="M12 4v19" stroke="rgba(0,0,0,.35)" stroke-width="1" fill="none"/></svg></span>';
   }
   el.innerHTML=h; document.body.insertBefore(el,document.body.firstChild);
@@ -904,7 +940,7 @@ function render(){
 
 function vAuth(){
   var reg=authMode==="register";
-  return '<main class="auth"><section class="card authcard"><div class="brand"><b>FARM</b><span>Farm çizelgesi</span></div>'+
+  return '<main class="auth"><div class="hero"><b>FARM</b><span>Farm çizelgesi</span></div><section class="card authcard"><div class="plate">'+(reg?'Kayıt':'Giriş')+'</div>'+
     '<div class="seg" role="group" aria-label="Giriş ya da kayıt"><button type="button" data-act="auth-mode" data-m="login" aria-pressed="'+!reg+'">Giriş</button><button type="button" data-act="auth-mode" data-m="register" aria-pressed="'+reg+'">Kayıt ol</button></div>'+
     '<form id="f-auth" class="stack" data-form="auth" novalidate>'+
     '<label>'+(reg?'Kullanıcı adı':'Kullanıcı adı ya da e-posta')+'<input name="u" id="a-u" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120"></label>'+
