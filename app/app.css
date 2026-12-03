@@ -302,3 +302,41 @@ dialog.nk::backdrop{background:rgba(0,0,0,.8)}
 .nkbar b{font-family:var(--display);letter-spacing:.05em;color:#e8c66a;font-size:14px}
 .nkbar .btn{padding:6px 12px;font-size:13px}
 dialog.nk video{display:block;height:calc(100vh - 110px);height:min(calc(100dvh - 76px),calc((100vw - 18px)*2.1641));aspect-ratio:780/1688;max-width:100%;margin:0 auto;background:#000}
+
+/* Slotlar sayfası */
+.sls{display:grid}
+.sl{display:grid;gap:3px;padding:10px 16px;border-top:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+.sl.click{cursor:pointer}
+.sl.click:hover{background:color-mix(in srgb,var(--fg) 4%,transparent)}
+.slh{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap}
+.slh b{font-size:15px}
+.sld{margin-left:auto}
+.sll{font-size:14px}
+.slbad{color:var(--bad)}
+.sl.hedef{background:color-mix(in srgb,var(--good) 9%,transparent)}
+.sl.empty1 .slh b{color:var(--muted);font-weight:600}
+.slhedef{border-color:color-mix(in srgb,var(--good) 50%,var(--line))}
+.slhedef .big{color:var(--good)}
+.slchips{padding:0 16px 12px}
+.sllink{color:inherit;text-decoration:underline}
+.cls{display:grid;border-top:1px solid var(--line)}
+.clr{display:flex;gap:4px 12px;justify-content:space-between;align-items:baseline;flex-wrap:wrap;padding:8px 16px;border-top:1px solid var(--line)}
+.clr:first-child{border-top:0}
+.clr span{color:var(--muted);font-size:13px}
+.slx{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin-top:2px}
+.slx .chip{padding:4px 10px;font-size:12.5px}
+.sltn{display:grid;gap:10px}
+.slnote{white-space:pre-wrap;font-size:14px;line-height:1.5}
+.slimgs{display:grid;gap:6px}
+.slimgs .lab{font-size:12.5px;font-weight:600;color:var(--muted)}
+.slup{justify-self:start;cursor:pointer}
+dialog.imgdlg{width:min(980px,calc(100vw - 16px));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);background:#0d0906;border-color:#b8892f;color:#f3ead8;overflow:auto}
+dialog.imgdlg::backdrop{background:rgba(0,0,0,.8)}
+dialog.imgdlg .nkbar{position:sticky;top:0;background:#0d0906;z-index:1}
+.imgs{display:grid;gap:8px;padding:0 8px 8px}
+.imgw{min-height:120px;display:grid;place-items:center}
+.imgw img{display:block;width:100%;height:auto;border-radius:8px}
+.imgw img{cursor:zoom-in}
+.imgw.big{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.imgw.big img{width:260%;max-width:none;cursor:zoom-out}
+.imghint{margin:0;padding:0 10px 8px;color:#cdbb95}

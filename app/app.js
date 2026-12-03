@@ -375,7 +375,7 @@ var sess={token:store.get("token"),me:null};
 var cur=null, market=null, members=null, sys=null;
 var authMode="login", unsaved=false, saving=false, loadErr="", lastLoad=0, installEvt=null;
 var baseDoc=null, mergeTries=0;   /* baseDoc: sunucudaki son hâl; çakışmada birleştirmek için */
-var DATA_TABS={ozet:vOzet,gunluk:vGunluk,droplar:vDrop,masraflar:vMasraf,pay:vPay};
+var DATA_TABS={ozet:vOzet,gunluk:vGunluk,droplar:vDrop,masraflar:vMasraf,pay:vPay,slotlar:vSlot};
 var NTFY="https://ntfy.sh/";
 var ERR={
   auth:"Oturum kapandı. Tekrar giriş yap.",
@@ -445,7 +445,7 @@ function start(){
 }
 function normalize(){
   var s=state;
-  ["people","chars","gear","days","drops","expenses","paid","months","rules"].forEach(function(k){if(!Array.isArray(s[k]))s[k]=[];});
+  ["people","chars","gear","days","drops","expenses","paid","months","rules","slots","ks","slotTopics"].forEach(function(k){if(!Array.isArray(s[k]))s[k]=[];});
   if(!s.group||typeof s.group!=="object")s.group={};
   var g=s.group;
   if(!g.name)g.name=cur.name; if(!g.server)g.server="Carnac"; if(!g.start)g.start=today();
@@ -743,7 +743,7 @@ function mergeObj(B,L,R){
 }
 function merge3(B,L,R){
   var out=mergeObj(B,L,R);
-  ["drops","expenses","chars","gear"].forEach(function(k){out[k]=mergeRows(B[k],L[k],R[k],"id");});
+  ["drops","expenses","chars","gear","slots","ks","slotTopics"].forEach(function(k){out[k]=mergeRows(B[k],L[k],R[k],"id");});
   out.days=mergeRows(B.days,L.days,R.days,"date");
   ["paid","months"].forEach(function(k){out[k]=mergeList(B[k],L[k],R[k]);});
   ["group","rates","monthly"].forEach(function(k){out[k]=mergeObj(B[k],L[k],R[k]);});
@@ -882,7 +882,7 @@ function nkOpen(){
 }
 function doLogout(){var tk=sess.token;dropSession();render();if(tk)rpc("farm_logout",{p_token:tk}).catch(function(){});}
 function navTabs(){
-  var t=[["ozet","Özet"],["gunluk","Günlük"],["droplar","Droplar"],["masraflar","Masraflar"],["pay","Haftalık Pay"],["ekran","Ekran"]];
+  var t=[["ozet","Özet"],["gunluk","Günlük"],["droplar","Droplar"],["masraflar","Masraflar"],["pay","Haftalık Pay"],["slotlar","Slotlar"],["ekran","Ekran"]];
   if(isAdmin())t.push(["gozcu","Gözcü"]);
   if(isAdmin())t.push(["uyeler","Üyeler"+(cur.pending?' <span class="badge">'+cur.pending+'</span>':'')]);
   t.push(["hesap","Hesap"]);
@@ -950,7 +950,8 @@ function render(){
     h+=DATA_TABS[tab](r);
   }else h+=({ekran:vEkran,gozcu:vGozcu,uyeler:vUyeler,hesap:vHesap,sistem:vSistem}[tab])();
   h+='</main>';
-  if(canEdit&&DATA_TABS[tab])h+='<div class="fab"><button class="btn" data-act="new-exp">+ Masraf</button><button class="btn" data-act="new-day">+ Gün</button><button class="btn pri" data-act="new-drop">+ Drop</button></div>';
+  if(canEdit&&tab==="slotlar")h+='<div class="fab"><button class="btn" data-act="new-ks">+ KS kaydı</button><button class="btn pri" data-act="new-slot">+ Slot bakışı</button></div>';
+  else if(canEdit&&DATA_TABS[tab])h+='<div class="fab"><button class="btn" data-act="new-exp">+ Masraf</button><button class="btn" data-act="new-day">+ Gün</button><button class="btn pri" data-act="new-drop">+ Drop</button></div>';
   app.innerHTML=h;
   var act=app.querySelector('nav.tabs a[aria-current="page"]');
   if(act){var nv=act.parentNode;nv.scrollLeft+=act.getBoundingClientRect().left-nv.getBoundingClientRect().left-48;}
@@ -1232,6 +1233,241 @@ document.addEventListener("change",function(ev){
   var t=ev.target.closest("select[data-person]"); if(!t||!cur)return;
   memberSet(t.dataset.person,{p_person:t.value},"Kaydedildi");
 });
+/* ---------- Slotlar: hangi slotta kim var, ne zaman bakıldı, KS kaydı (Mehmet 03.12) ----------
+   Konu konu (Evil Wizard, ileride AOC ya da başka mob): state.slotTopics {id,name,camps,note}.
+   state.slots: her satır bir bakış {id,topic,date,srv,camp,clans,count,cls,power,flag,hile,names,note,imgs:[resim id]}.
+     Aynı slota yeni gün bakılınca yeni satır açılır, eskisi geçmişte kalır.
+   state.ks: KS olayları {id,topic,date,time,srv,camp,kind:"biz"|"onlar",who,count,power,result,note}.
+   Resimler belgede durmaz, ayrı tabloda (farm_image_put / farm_image_get); belgede sadece numarası. */
+var slotView="", slotTopic=0, imgCache={};
+var SL_POWER={guclu:["Güçlü","bad"],orta:["Orta","warn"],zayif:["Zayıf","good"],bos:["Boş","good"]};
+var SL_FLAG={hedef:["Hedef slot","good"],tekrar:["Tekrar bakılacak","warn"],bakilmadi:["Bakılmadı","none"]};
+var KS_KIND={biz:["Biz KS oturduk","warn"],onlar:["Bize KS geldi","bad"]};
+var KS_POWER={guclu:"Bizden güçlü",denk:"Bizimle denk",zayif:"Bizden zayıf"};
+var KS_RESULT=["Biz kaldık","Biz çekildik","Onlar çekildi","Paylaştık","Devam ediyor"];
+function slTopics(){
+  var t=(state.slotTopics||[]).filter(function(x){return x&&x.id;});
+  if(!t.length)t=[{id:1,name:"Slotlar",camps:2,note:""}];
+  return t;
+}
+function slCur(){var t=slTopics();for(var i=0;i<t.length;i++){if(t[i].id===slotTopic)return t[i];}slotTopic=t[0].id;return t[0];}
+function slOf(o){return (+o.topic||1)===slCur().id;}
+function slKey(o){return (+o.srv)+"-"+(+o.camp);}
+function slName(o){return "C"+o.srv+" · Camp "+o.camp;}
+function slSort(a,b){return (+a.srv)-(+b.srv)||(+a.camp)-(+b.camp);}
+function slRows(){return state.slots.filter(slOf);}
+function slLatest(){
+  var m={};
+  slRows().forEach(function(o){var k=slKey(o),p=m[k];if(!p||o.date>p.date||(o.date===p.date&&(o.id||0)>(p.id||0)))m[k]=o;});
+  return m;
+}
+function slServers(){var n=10;slRows().concat(state.ks.filter(slOf)).forEach(function(o){if(+o.srv>n)n=+o.srv;});var a=[];for(var i=1;i<=n;i++)a.push(i);return a;}
+function slCamps(){var n=Math.max(1,Math.min(6,+slCur().camps||2)),a=[];for(var i=1;i<=n;i++)a.push(i);return a;}
+function slClans(o){return String(o.clans||"").split(/\s*(?:,|\+|\/|\bve\b)\s*/i).map(function(x){return x.trim();}).filter(function(x){return x&&!/^clans[ıi]z$/i.test(x);});}
+function slPills(o){
+  var p=[];
+  if(o.flag&&SL_FLAG[o.flag])p.push(pill(SL_FLAG[o.flag][0],SL_FLAG[o.flag][1]));
+  if(o.power&&SL_POWER[o.power])p.push(pill(SL_POWER[o.power][0],SL_POWER[o.power][1]));
+  if(o.hile)p.push(pill("Hile şüphesi","bad"));
+  return p.join(" ");
+}
+function slLine(o){
+  return [o.clans?esc(o.clans):"",o.count?nf0.format(o.count)+" kişi":"",o.cls?esc(o.cls):""].filter(Boolean).join(" · ")||(o.power==="bos"?"Boş, kimse yok":'<span class="muted">Bilgi yazılmadı</span>');
+}
+function slImgBtn(o){var n=(o.imgs||[]).length;return n?'<button type="button" class="chip slimg" data-act="slot-img" data-id="'+o.id+'">Ekran resmi'+(n>1?' ('+n+')':'')+'</button>':'';}
+function slRow(o,older,ksN){
+  var h='<div class="sl'+(o.flag==="hedef"?' hedef':'')+(canEdit?' click" data-act="edit-slot" data-id="'+o.id+'"':'"')+'>'+
+    '<div class="slh"><b>'+slName(o)+'</b>'+slPills(o)+'<span class="small muted sld">'+fs(o.date)+' bakıldı</span></div>'+
+    '<div class="sll">'+slLine(o)+'</div>';
+  if(o.note)h+='<div class="small">'+esc(o.note)+'</div>';
+  if(o.hile)h+='<div class="small slbad">Hile şüphesi: '+esc(o.hile)+'</div>';
+  if(o.names)h+='<div class="small muted">İsimler: '+esc(o.names)+'</div>';
+  var ex=[slImgBtn(o),ksN?'<a href="#slotlar" data-act="slot-ks" class="sllink small">KS kaydı: '+ksN+'</a>':''].filter(Boolean).join("");
+  if(ex)h+='<div class="slx">'+ex+'</div>';
+  if(older&&older.length)h+='<div class="small muted">Önceki bakış: '+older.slice(0,3).map(function(x){return fs(x.date)+' '+slLine(x);}).join(" · ")+'</div>';
+  return h+'</div>';
+}
+function vSlot(){
+  var T=slTopics(), tp=slCur(), latest=slLatest(), dates={}, srvs=slServers(), camps=slCamps(), h='';
+  slRows().forEach(function(o){if(o.date)dates[o.date]=1;});
+  var ds=Object.keys(dates).sort().reverse();
+  if(slotView&&!dates[slotView])slotView="";
+  var ksBy={};state.ks.filter(slOf).forEach(function(k){var kk=slKey(k);ksBy[kk]=(ksBy[kk]||0)+1;});
+  /* konu: Evil Wizard, AOC, başka mob */
+  h+='<section class="card"><div class="hd"><h2>Konu</h2>'+(canEdit?'<button class="chip" data-act="topic-new">+ Konu</button>':'')+'</div>'+
+    '<div class="chips slchips" role="group" aria-label="Konu">'+T.map(function(t){return '<button class="chip" data-act="topic-pick" data-t="'+t.id+'" aria-pressed="'+(t.id===tp.id)+'">'+esc(t.name)+'</button>';}).join("")+'</div>'+
+    '<div class="body sltn">'+(tp.note?'<div class="slnote">'+esc(tp.note)+'</div>':'<span class="small muted">Bu konu için not yok.</span>')+
+    (canEdit?'<div class="row"><button class="btn" data-act="topic-edit">Notları ve konuyu düzenle</button></div>':'')+'</div></section>';
+  /* hedef slot */
+  var hedef=Object.keys(latest).map(function(k){return latest[k];}).filter(function(o){return o.flag==="hedef";}).sort(slSort);
+  if(hedef.length)h+='<section class="card slhedef"><div class="hd"><h2>Hedef slot</h2></div><div class="body">'+hedef.map(function(o){
+    return '<div class="fact"><span class="big">'+slName(o)+'</span><span class="eq">'+slLine(o)+(o.note?'<br>'+esc(o.note):'')+'</span></div>';}).join("")+'</div></section>';
+  /* slot listesi */
+  h+='<section class="card"><div class="hd"><h2>'+esc(tp.name)+' slotları</h2><span class="small muted">Carnac 1-'+srvs.length+'</span></div>';
+  if(ds.length)h+='<div class="chips slchips" role="group" aria-label="Hangi gün"><button class="chip" data-act="slot-view" data-v="" aria-pressed="'+!slotView+'">Son durum</button>'+
+    ds.map(function(d){return '<button class="chip" data-act="slot-view" data-v="'+d+'" aria-pressed="'+(slotView===d)+'">'+fs(d)+' bakışı</button>';}).join("")+'</div>';
+  if(!slRows().length)h+='<div class="empty">Bu konuda henüz slot bakışı yok.'+(canEdit?' "+ Slot bakışı" ile ekle.':'')+'</div>';
+  else srvs.forEach(function(n){
+    var rows=[];
+    camps.forEach(function(c){
+      var k=n+"-"+c,o;
+      if(slotView){o=slRows().filter(function(x){return slKey(x)===k&&x.date===slotView;}).sort(function(a,b){return (b.id||0)-(a.id||0);})[0];}
+      else o=latest[k];
+      if(o){
+        var older=slotView?[]:slRows().filter(function(x){return slKey(x)===k&&x!==o;}).sort(byDateDesc);
+        rows.push(slRow(o,older,slotView?0:ksBy[k]));
+      }else rows.push('<div class="sl empty1"><div class="slh"><b>C'+n+' · Camp '+c+'</b>'+pill(slotView?"O gün bakılmadı":"Bakılmadı","none")+'</div></div>');
+    });
+    var sm=camps.map(function(c){var o=slotView?null:latest[n+"-"+c];return o?(o.flag==="hedef"?"Hedef":o.power==="bos"?"Boş":(o.count?o.count+" kişi":"")):"";}).filter(Boolean).join(" · ");
+    h+='<details class="grp" open><summary><b>C'+n+'</b><span class="small muted">Carnac '+n+'</span>'+(sm?'<span class="sum">'+esc(sm)+'</span>':'')+'</summary><div class="sls">'+rows.join("")+'</div></details>';
+  });
+  h+='<div class="ft">Her satır bir bakıştır: o gün o camp\'te kim vardı. Aynı yere başka gün tekrar bakılınca yeni bakış eklenir, eskisi "Önceki bakış" olarak kalır. Üstteki tarih düğmeleri o günkü bakışı gösterir. "Ekran resmi" o bakışta çekilen oyun ekranını açar.</div></section>';
+  /* hile şüphesi */
+  var hile=Object.keys(latest).map(function(k){return latest[k];}).filter(function(o){return o.hile;}).sort(slSort);
+  if(hile.length)h+='<section class="card"><div class="hd"><h2>Hile şüphesi</h2><span class="small muted">KOXP, TBL vb.</span></div><div class="list">'+hile.map(function(o){
+    return '<div class="item"><div class="who"><b>'+slName(o)+'</b><span>'+esc(o.hile)+'</span></div></div>';}).join("")+'</div><div class="ft">Kesin değil, gördüğümüze göre yazılır.</div></section>';
+  /* clanlar: son bakışa göre nerede görüldüler */
+  var cl={};
+  Object.keys(latest).forEach(function(k){var o=latest[k];slClans(o).forEach(function(c){var key=c.toLocaleUpperCase("tr");if(!cl[key])cl[key]={n:c,at:[]};cl[key].at.push(o);});});
+  var ck=Object.keys(cl).sort(function(a,b){return cl[b].at.length-cl[a].at.length||a.localeCompare(b,"tr");});
+  if(ck.length)h+='<section class="card"><div class="hd"><h2>Clanlar</h2><span class="small muted">Son bakışa göre nerede</span></div><div class="cls">'+ck.map(function(k){
+    var c=cl[k];return '<div class="clr"><b>'+esc(c.n)+'</b><span>'+c.at.sort(slSort).map(function(o){return "C"+o.srv+" Camp "+o.camp;}).join(", ")+'</span></div>';}).join("")+'</div></section>';
+  /* KS kaydı */
+  var ks=state.ks.filter(slOf).sort(function(a,b){var x=(a.date||"")+(a.time||""),y=(b.date||"")+(b.time||"");return x<y?1:x>y?-1:(b.id||0)-(a.id||0);});
+  h+='<section class="card" id="ks-kaydi"><div class="hd"><h2>KS kaydı</h2><span class="small muted">'+(ks.length?ks.length+' kayıt':'')+'</span></div>';
+  if(!ks.length)h+='<div class="empty">Henüz KS kaydı yok. Bir slota KS oturunca ya da bize KS gelince buraya yazılır; böylece kimin ne kadar güçlü olduğu belli olur.</div>';
+  else h+='<div class="sls">'+ks.map(function(k){
+    var kd=KS_KIND[k.kind]||["KS","none"];
+    return '<div class="sl'+(canEdit?' click" data-act="edit-ks" data-id="'+k.id+'"':'"')+'><div class="slh"><b>'+slName(k)+'</b>'+pill(kd[0],kd[1])+'<span class="small muted sld">'+fs(k.date)+(k.time?' '+esc(k.time):'')+'</span></div>'+
+      '<div class="sll">'+([k.who?esc(k.who):"",k.count?nf0.format(k.count)+" kişi":"",k.power&&KS_POWER[k.power]?KS_POWER[k.power]:""].filter(Boolean).join(" · ")||'<span class="muted">Kim olduğu yazılmadı</span>')+'</div>'+
+      (k.result?'<div class="small">Sonuç: <b>'+esc(k.result)+'</b></div>':'')+(k.note?'<div class="small muted">'+esc(k.note)+'</div>':'')+'</div>';
+  }).join("")+'</div>';
+  h+='<div class="ft">"Biz KS oturduk": bizim gidip oturduğumuz slot. "Bize KS geldi": başkası bizim slotumuza geldi. Güçleri ve sonuç yazılır, sonraki seçimde işe yarar.</div></section>';
+  return h;
+}
+function slSrvOpts(v){return slServers().map(function(n){return opt(n,v,"C"+n+" (Carnac "+n+")");}).join("");}
+function slCampOpts(v){return slCamps().map(function(c){return opt(c,v,"Camp "+c);}).join("");}
+/* Ekran resmi: telefonda küçültülür (en uzun kenar 1600), JPEG olarak yüklenir */
+function imgShrink(file){
+  return new Promise(function(ok,no){
+    var u=URL.createObjectURL(file),im=new Image();
+    im.onload=function(){
+      var w=im.naturalWidth,h=im.naturalHeight,k=Math.min(1,1600/Math.max(w,h)),c=document.createElement("canvas");
+      c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
+      c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
+      var d=c.toDataURL("image/jpeg",0.82);ok(d.slice(d.indexOf(",")+1));
+    };
+    im.onerror=function(){URL.revokeObjectURL(u);no(new Error("img"));};
+    im.src=u;
+  });
+}
+function imgLoad(id){
+  if(imgCache[id])return Promise.resolve(imgCache[id]);
+  return api("farm_image_get",{p_group:cur.id,p_id:id}).then(function(j){imgCache[id]="data:"+j.mime+";base64,"+j.b64;return imgCache[id];});
+}
+function imgShow(o){
+  var d=document.createElement("dialog");d.className="imgdlg";document.body.appendChild(d);
+  d.innerHTML='<div class="nkbar"><b>'+slName(o)+' · '+fs(o.date)+'</b><button type="button" class="btn" data-act="nk-close">Kapat</button></div><p class="small imghint">Yazıları okumak için resme dokun, büyür; sağa sola kaydır. Tekrar dokununca küçülür.</p><div class="imgs">'+
+    (o.imgs||[]).map(function(id,i){return '<div class="imgw" id="iw-'+i+'"><span class="small muted">Resim yükleniyor…</span></div>';}).join("")+'</div>';
+  d.addEventListener("close",function(){d.remove();});
+  d.showModal();
+  (o.imgs||[]).forEach(function(id,i){
+    imgLoad(id).then(function(src){var w=d.querySelector("#iw-"+i);if(w){w.innerHTML="";var im=new Image();im.alt=slName(o)+" ekran resmi";im.src=src;im.title="Büyütmek için dokun";im.addEventListener("click",function(){w.classList.toggle("big");});w.appendChild(im);}},
+      function(e){var w=d.querySelector("#iw-"+i);if(w)w.innerHTML='<span class="small slbad">Resim açılamadı. '+esc(msg(e))+'</span>';});
+  });
+}
+function slotForm(o){
+  var isNew=!o, tp=slCur(); o=o||{topic:tp.id,date:today(),srv:"",camp:1,clans:"",count:"",cls:"",power:"",flag:"",hile:"",names:"",note:"",imgs:[]};
+  var imgs=(o.imgs||[]).slice(), busy=0;
+  openForm(isNew?"Slot bakışı ekle ("+tp.name+")":"Slot bakışını düzenle",
+    (isNew?'<p class="full small muted">Aynı yere başka gün tekrar baktıysan yeni bakış ekle; eskisi geçmişte kalır. Server ve camp seçince son bakıştaki bilgiler gelir, değişeni düzelt.</p>':'')+
+    '<label>Tarih<input type="date" name="date" id="sl-date" required value="'+esc(o.date)+'"></label>'+
+    '<label>Server<select name="srv" id="sl-srv" required>'+(isNew?'<option value="">Seç</option>':'')+slSrvOpts(o.srv)+'</select></label>'+
+    '<label>Camp<select name="camp" id="sl-camp">'+slCampOpts(o.camp)+'</select></label>'+
+    '<label>Kaç kişi<input type="number" inputmode="numeric" name="count" id="sl-count" min="0" step="1" value="'+esc(o.count||"")+'"></label>'+
+    '<label class="full">Clan (birden fazlaysa virgülle)<input name="clans" id="sl-clans" placeholder="BEBEK, Permanent" value="'+esc(o.clans)+'"></label>'+
+    '<label class="full">Sınıflar<input name="cls" id="sl-cls" placeholder="7 ICE mage, 1 priest" value="'+esc(o.cls)+'"></label>'+
+    '<label>Güç<select name="power" id="sl-power">'+opt("",o.power,"Yazılmadı")+opt("guclu",o.power,"Güçlü")+opt("orta",o.power,"Orta")+opt("zayif",o.power,"Zayıf")+opt("bos",o.power,"Boş")+'</select></label>'+
+    '<label>İşaret<select name="flag" id="sl-flag">'+opt("",o.flag,"Yok")+opt("hedef",o.flag,"Hedef slot")+opt("tekrar",o.flag,"Tekrar bakılacak")+opt("bakilmadi",o.flag,"Bakılmadı")+'</select></label>'+
+    '<label class="full">Hile şüphesi (KOXP, TBL)<input name="hile" id="sl-hile" placeholder="Boş bırakılırsa yok" value="'+esc(o.hile)+'"></label>'+
+    '<label class="full">İsimler<input name="names" id="sl-names" value="'+esc(o.names)+'"></label>'+
+    '<label class="full">Açıklama<input name="note" id="sl-note" value="'+esc(o.note)+'"></label>'+
+    '<div class="full slimgs"><span class="lab">Ekran resimleri</span><div class="chips" id="sl-imgs"></div>'+
+    '<label class="btn slup">Resim ekle<input type="file" accept="image/*" multiple id="sl-file" hidden></label><span class="small muted" id="sl-imgst" role="status" aria-live="polite"></span></div>',
+    function(f){
+      var n={id:isNew?nextId(state.slots):o.id,topic:+o.topic||tp.id,date:f.get("date"),srv:+f.get("srv")||1,camp:+f.get("camp")||1,clans:f.get("clans").trim(),count:Math.max(0,Math.round(Number(f.get("count"))||0)),
+        cls:f.get("cls").trim(),power:f.get("power"),flag:f.get("flag"),hile:f.get("hile").trim(),names:f.get("names").trim(),note:f.get("note").trim(),imgs:imgs.slice()};
+      if(n.flag==="hedef")state.slots.forEach(function(x){if(x!==o&&x.flag==="hedef"&&(+x.topic||1)===n.topic&&slKey(x)!==slKey(n))x.flag="";});
+      if(isNew)state.slots.push(n);else state.slots[state.slots.indexOf(o)]=n;
+    }, isNew?null:function(){state.slots.splice(state.slots.indexOf(o),1);});
+  function paint(){
+    $("sl-imgs").innerHTML=imgs.map(function(id,i){return '<button type="button" class="chip" data-i="'+i+'" aria-label="Resim '+(i+1)+' kaldır">Resim '+(i+1)+' ✕</button>';}).join("")||'<span class="small muted">Resim yok</span>';
+    $("f-save").disabled=busy>0;
+  }
+  $("sl-imgs").addEventListener("click",function(ev){var b=ev.target.closest("[data-i]");if(!b)return;imgs.splice(+b.dataset.i,1);paint();});
+  $("sl-file").addEventListener("change",function(ev){
+    var files=[].slice.call(ev.target.files||[]);ev.target.value="";
+    files.forEach(function(file){
+      busy++;paint();$("sl-imgst").textContent="Resim yükleniyor…";
+      imgShrink(file).then(function(b64){return api("farm_image_put",{p_group:cur.id,p_mime:"image/jpeg",p_b64:b64}).then(function(j){imgCache[j.id]="data:image/jpeg;base64,"+b64;imgs.push(j.id);});})
+        .then(function(){busy--;paint();$("sl-imgst").textContent=busy?"Resim yükleniyor…":"Resim eklendi. Kaydet'e bas.";},
+              function(e){busy--;paint();$("sl-imgst").textContent="Resim yüklenemedi. "+(e&&e.code?msg(e):"Başka resim dene.");});
+    });
+  });
+  paint();
+  if(isNew){
+    /* server/camp seçilince o slotun son bakışı gelir; elle değiştirilen kutuya dokunulmaz */
+    var auto={};
+    var fill=function(){
+      var k=$("sl-srv").value+"-"+$("sl-camp").value,p=slLatest()[k]||{};
+      [["clans","sl-clans"],["count","sl-count"],["cls","sl-cls"],["power","sl-power"],["hile","sl-hile"],["names","sl-names"]].forEach(function(a){
+        var el=$(a[1]);if(!el)return;
+        if(el.value===""||el.value===auto[a[0]]){var v=p[a[0]];el.value=(v==null||v===0)?"":String(v);auto[a[0]]=el.value;}
+      });
+      /* hedef işareti yeni bakışa geçer; "tekrar bakılacak/bakılmadı" yeni bakışla düşer */
+      var fl=$("sl-flag");if(fl&&(fl.value===""||fl.value===auto.flag)){fl.value=p.flag==="hedef"?"hedef":"";auto.flag=fl.value;}
+    };
+    $("sl-srv").addEventListener("change",fill);$("sl-camp").addEventListener("change",fill);
+  }
+}
+function ksForm(k){
+  var isNew=!k, tp=slCur(), last=slLatest(), hd=Object.keys(last).map(function(x){return last[x];}).filter(function(x){return x.flag==="hedef";})[0];
+  k=k||{topic:tp.id,date:today(),time:"",srv:hd?hd.srv:"",camp:hd?hd.camp:1,kind:"biz",who:"",count:"",power:"",result:"",note:""};
+  openForm(isNew?"KS kaydı ekle ("+tp.name+")":"KS kaydını düzenle",
+    '<label>Tarih<input type="date" name="date" id="ks-date" required value="'+esc(k.date)+'"></label>'+
+    '<label>Saat<input type="time" name="time" id="ks-time" value="'+esc(k.time)+'"></label>'+
+    '<label>Server<select name="srv" id="ks-srv" required>'+(k.srv?'':'<option value="">Seç</option>')+slSrvOpts(k.srv)+'</select></label>'+
+    '<label>Camp<select name="camp" id="ks-camp">'+slCampOpts(k.camp)+'</select></label>'+
+    '<label class="full">Ne oldu<select name="kind" id="ks-kind">'+opt("biz",k.kind,KS_KIND.biz[0])+opt("onlar",k.kind,KS_KIND.onlar[0])+'</select></label>'+
+    '<label class="full">Kim (clan ya da isim)<input name="who" id="ks-who" value="'+esc(k.who)+'"></label>'+
+    '<label>Kaç kişi<input type="number" inputmode="numeric" name="count" id="ks-count" min="0" step="1" value="'+esc(k.count||"")+'"></label>'+
+    '<label>Güçleri<select name="power" id="ks-power">'+opt("",k.power,"Yazılmadı")+opt("guclu",k.power,KS_POWER.guclu)+opt("denk",k.power,KS_POWER.denk)+opt("zayif",k.power,KS_POWER.zayif)+'</select></label>'+
+    '<label class="full">Sonuç<select name="result" id="ks-result">'+opt("",k.result,"Yazılmadı")+KS_RESULT.map(function(r){return opt(r,k.result);}).join("")+'</select></label>'+
+    '<label class="full">Açıklama<input name="note" id="ks-note" value="'+esc(k.note)+'"></label>',
+    function(f){
+      var n={id:isNew?nextId(state.ks):k.id,topic:+k.topic||tp.id,date:f.get("date"),time:f.get("time")||"",srv:+f.get("srv")||1,camp:+f.get("camp")||1,kind:f.get("kind"),who:f.get("who").trim(),
+        count:Math.max(0,Math.round(Number(f.get("count"))||0)),power:f.get("power"),result:f.get("result"),note:f.get("note").trim()};
+      if(isNew)state.ks.push(n);else state.ks[state.ks.indexOf(k)]=n;
+    }, isNew?null:function(){state.ks.splice(state.ks.indexOf(k),1);});
+}
+function topicForm(t){
+  var isNew=!t, real=(state.slotTopics||[]).filter(function(x){return x&&x.id;});
+  if(!isNew&&!real.length){state.slotTopics=[t={id:t.id,name:t.name,camps:t.camps,note:t.note||""}];}
+  t=t||{name:"",camps:2,note:""};
+  var used=!isNew&&(state.slots.some(function(x){return (+x.topic||1)===t.id;})||state.ks.some(function(x){return (+x.topic||1)===t.id;}));
+  openForm(isNew?"Yeni konu":"Konuyu düzenle",
+    (isNew?'<p class="full small muted">Her konunun kendi slot listesi, notları ve KS kaydı olur. Örnek: Evil Wizard, AOC, başka bir mob.</p>':'')+
+    '<label class="full">Konu adı<input name="name" id="tp-name" required maxlength="40" placeholder="AOC" value="'+esc(t.name)+'"></label>'+
+    '<label>Her serverda kaç camp/yer<select name="camps" id="tp-camps">'+[1,2,3,4,5,6].map(function(n){return opt(n,t.camps||2);}).join("")+'</select></label>'+
+    '<label class="full">Notlar<textarea name="note" id="tp-note" rows="6" placeholder="Bu konuyla ilgili notlar: nereye oturulur, ne zaman boş olur, dikkat edilecekler">'+esc(t.note||"")+'</textarea></label>',
+    function(f){
+      var n={id:isNew?nextId(state.slotTopics||[]):t.id,name:f.get("name").trim()||"Konu",camps:+f.get("camps")||2,note:f.get("note").trim()};
+      if(!Array.isArray(state.slotTopics))state.slotTopics=[];
+      if(isNew){state.slotTopics.push(n);slotTopic=n.id;slotView="";}
+      else state.slotTopics[state.slotTopics.indexOf(t)]=n;
+    }, (isNew||used||real.length<2)?null:function(){state.slotTopics.splice(state.slotTopics.indexOf(t),1);slotTopic=0;});
+}
+
 document.addEventListener("click",function(ev){
   var t=ev.target.closest("[data-act]"); if(!t)return;
   var a=t.dataset.act, d=t.dataset;
@@ -1255,6 +1491,10 @@ document.addEventListener("click",function(ev){
   if(a==="u-pw"){pwGiveForm(d.n,function(p){return api("farm_admin_password",{p_username:d.n,p_new:p});});return;}
   if(!cur||!state)return;
   if(a==="filter"){dropFilter=d.f;render();return;}
+  if(a==="slot-view"){slotView=d.v||"";render();return;}
+  if(a==="topic-pick"){slotTopic=+d.t||0;slotView="";render();return;}
+  if(a==="slot-img"){ev.stopPropagation();var so=state.slots.filter(function(x){return x.id===+d.id;})[0];if(so)imgShow(so);return;}
+  if(a==="slot-ks"){ev.preventDefault();var ke=$("ks-kaydi");if(ke)ke.scrollIntoView({behavior:"smooth",block:"start"});return;}
   if(a==="ek-ask"){ekAsk();return;}
   if(a==="save-retry"){save();return;}
   if(a==="panel-link"){if(isAdmin())panelForm();return;}
@@ -1281,6 +1521,12 @@ document.addEventListener("click",function(ev){
   else if(a==="new-char"){if(!state.people.length&&!state.group.mgrName){toast("Önce Hesap sayfasındaki Grup ayarlarından kişileri yaz");return;}charForm({id:nextId(state.chars),nick:"",cls:"",owner:state.people[0]||state.group.mgrName,share:1,role:"Farm",entryCash:0,note:""});}
   else if(a==="new-drop")dropForm(null);
   else if(a==="ms-count")msForm();
+  else if(a==="new-slot")slotForm(null);
+  else if(a==="edit-slot")slotForm(state.slots.filter(function(x){return x.id===+d.id;})[0]);
+  else if(a==="new-ks")ksForm(null);
+  else if(a==="topic-new")topicForm(null);
+  else if(a==="topic-edit")topicForm(slCur());
+  else if(a==="edit-ks")ksForm(state.ks.filter(function(x){return x.id===+d.id;})[0]);
   else if(a==="new-exp")expForm(null);
   else if(a==="new-day")dayForm(null);
   else if(a==="edit-drop"){var dr=state.drops.filter(function(x){return x.id===+d.id;})[0];if(dr&&dr.status!=="Satıldı")sellForm(dr);else dropForm(dr);}
