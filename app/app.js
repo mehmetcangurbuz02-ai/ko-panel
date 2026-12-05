@@ -418,7 +418,7 @@ function rpc(fn,args){
 function api(fn,args){args=args||{};args.p_token=sess.token;return rpc(fn,args);}
 function toast(t){var el=document.createElement("div");el.className="toast";el.setAttribute("role","status");el.textContent=t;document.body.appendChild(el);setTimeout(function(){el.remove();},3200);}
 function toggle(arr,v){var i=arr.indexOf(v);if(i>=0)arr.splice(i,1);else arr.push(v);}
-function dropSession(){sess.token="";sess.me=null;cur=null;state=null;market=null;members=null;sys=null;canEdit=false;unsaved=false;store.set("token","");}
+function dropSession(){sess.token="";sess.me=null;cur=null;state=null;market=null;members=null;sys=null;canEdit=false;unsaved=false;store.set("token","");store.set("push","");uyReset();uy.gid="";ps.sub=null;ps.checked=false;}
 function fail(e){if(e&&e.code==="auth"){dropSession();render();}toast(msg(e));}
 function isAdmin(){return !!cur&&(cur.role==="admin"||cur.role==="owner");}
 function fdt(s){var d=s?new Date(s):null;return d&&!isNaN(d)?String(d.getDate()).padStart(2,"0")+"."+String(d.getMonth()+1).padStart(2,"0")+"."+d.getFullYear():"-";}
@@ -483,7 +483,8 @@ function openGroup(id){
     canEdit=!!state&&(j.role==="owner"||(j.role==="admin"&&!j.locked));
     if(state){normalize();applyMarket();}
     baseDoc=state?JSON.stringify(state):null;
-    store.set("gid",id); lastLoad=Date.now(); render();
+    if(uy.gid!==id){uyReset();uy.gid=id;}
+    store.set("gid",id); lastLoad=Date.now(); render(); uyPull();
   });
 }
 function commit(){applyMarket();render();save();}
@@ -799,7 +800,8 @@ function gzPanelUrl(){
 }
 function vGozcu(){
   var f=cur.feed||{exists:false}, pl=gzPanelUrl(), old=store.get("panel");
-  var h='<section class="card" id="gz-status">'+gzStatus()+'</section>';
+  var h='<section class="card" id="gz-status">'+gzStatus()+'</section>', gu=gzUyari();
+  h+='<section class="card" id="gz-uyari"'+(gu?'':' hidden')+'>'+gu+'</section>';
   if(pl)h+='<section class="card"><div class="hd"><h2>Gözcü paneli</h2><span class="small muted">Sadece sende görünür</span></div><iframe class="gzframe" id="gz-frame" title="Gözcü paneli" data-src="'+esc(pl)+'" src="'+esc(pl)+'"></iframe></section>';
   else if(f.exists)h+='<section class="card"><div class="hd"><h2>Gözcü paneli</h2></div><div class="empty">Panel bu hesapta görünmüyor. Panel sadece gözcüyü kuran kişide açılır.'+(old?' <a href="'+esc(old)+'" target="_blank" rel="noopener">Kayıtlı panel linkini aç</a>':'')+'</div></section>';
   if(canEdit)h+='<details class="card gzadv"><summary>Gelişmiş</summary><div class="body"><p class="small muted">Bağlantı çalışıyorsa buraya dokunma. Yeni anahtar üretirsen eskisi çalışmaz; yenisini farmın döndüğü bilgisayardaki farm-anahtar.txt dosyasına yazman gerekir.</p>'+
@@ -815,6 +817,7 @@ function gzFit(){
 function gzPull(){
   if(document.hidden||!sess.token||!cur||!isAdmin())return;
   var id=cur.id;
+  uyLogPull();
   api("farm_feed_get",{p_group:id}).then(function(j){
     if(!cur||cur.id!==id)return;
     var before=gzPanelUrl(); cur.feed=j; cur.feedAt=Date.now();
@@ -825,6 +828,7 @@ function gzPull(){
 function gzStart(){
   if(!gz.fit)gz.fit=setInterval(gzFit,1200);
   if(!gz.t){gzPull();gz.t=setInterval(gzPull,20000);}
+  uyLogPull();
 }
 function gzStop(){if(gz.t){clearInterval(gz.t);gz.t=null;}if(gz.fit){clearInterval(gz.fit);gz.fit=null;}}
 function keyDialog(k){
@@ -858,6 +862,133 @@ function memberSet(u,args,okMsg){
 }
 function loadSys(){return api("farm_admin_groups").then(function(j){sys=j;render();},function(e){sys={groups:[],users:[]};render();fail(e);});}
 
+/* ---------- grup uyarıları ve telefona bildirim (Mehmet 05.12) ---------- */
+/* Slotta KS olup kutu gelmeyince, party eksilince, birinin manası bitince ya da biri ölünce bütün gruba uyarı düşer:
+   uygulamanın üstünde kırmızı kart + telefona bildirim. Herkes "Haberim var"a basabilir; biri basınca bildirim herkes için susar.
+   Üyelerde susturma yoktur; yönetici kendisi için Gözcü sayfasından susturabilir. */
+var uy={gid:"",on:false,key:"",muted:false,list:[],now:0,at:0,log:null,logAt:0};
+var ps={sub:null,checked:false,busy:false};
+function uyReset(){uy.on=false;uy.key="";uy.muted=false;uy.list=[];uy.now=0;uy.at=0;uy.log=null;uy.logAt=0;}
+function uySet(j){
+  uy.on=!!(j&&j.on);uy.key=(j&&j.key)||"";uy.muted=!!(j&&j.muted);uy.list=(j&&Array.isArray(j.list))?j.list:[];
+  uy.now=Date.parse(j&&j.now)||Date.now();uy.at=Date.now();
+}
+function uyPull(){
+  if(!sess.token||!cur||!state)return Promise.resolve();
+  var id=cur.id;
+  return api("farm_alerts",{p_group:id}).then(function(j){
+    if(!cur||cur.id!==id)return;
+    uySet(j);uyPaint();
+    if(!ps.checked)psCheck();
+  }).catch(function(e){if(e&&e.code==="auth")fail(e);});
+}
+function uyNow(){return uy.at?uy.now+(Date.now()-uy.at):Date.now();}
+function uyHm(s){
+  var d=new Date(s);if(isNaN(d))return "";
+  var p=function(n){return String(n).padStart(2,"0");},t=p(d.getHours())+":"+p(d.getMinutes());
+  return new Date(uyNow()).toDateString()===d.toDateString()?t:p(d.getDate())+"."+p(d.getMonth()+1)+" "+t;
+}
+function uyDur(a,b){var m=Math.max(0,Math.round(((b?Date.parse(b):uyNow())-Date.parse(a))/60000));return m<60?m+" dk":Math.floor(m/60)+" sa"+(m%60?" "+(m%60)+" dk":"");}
+function uyHtml(){
+  var h="";
+  (uy.list||[]).forEach(function(a){
+    var gzk=a.kind==="gozcu", m=Math.round((uyNow()-Date.parse(a.since))/60000);
+    h+='<section class="alarm'+(a.ack?' ack':'')+(gzk?' gz':'')+'" role="alert"><div class="al-h"><span class="al-ic" aria-hidden="true">!</span><b>'+esc(a.t)+'</b></div>'+
+      '<p>'+esc(a.b)+'</p><p class="al-s">Başlangıç '+uyHm(a.since)+(m>=1?' · '+uyDur(a.since)+' oldu':'')+'</p>'+
+      (gzk?'':a.ack?'<div class="al-ok">'+esc(a.ack)+' haberdar · '+uyHm(a.ack_at)+'</div>'
+        :'<button type="button" class="btn pri wide" data-act="al-ack" data-id="'+a.id+'">Haberim var</button><p class="al-n">Biri basınca bildirim herkes için susar.</p>')+
+      '</section>';
+  });
+  return h+pushBar();
+}
+function uyPaint(){
+  var el=$("uyari");if(el)el.innerHTML=uyHtml();
+  var g=$("gz-uyari");if(g){var gh=gzUyari();g.innerHTML=gh;g.hidden=!gh;}
+}
+/* Telefonun bildirim durumu: yok (grupta gözcü yok) | bekle | ios | desteksiz | kapali | sor | acik */
+function psSup(){return "serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;}
+function psState(){
+  if(!uy.on||!uy.key)return "yok";
+  if(!psSup())return (/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone)?"ios":"desteksiz";
+  if(Notification.permission==="denied")return "kapali";
+  if(!ps.checked)return "bekle";
+  return (Notification.permission==="granted"&&ps.sub)?"acik":"sor";
+}
+var PS_TXT={
+  ios:'<b>Uyarılar telefonuna gelsin.</b> iPhone\'da önce uygulamayı ana ekrana ekle: Safari\'de Paylaş, sonra "Ana Ekrana Ekle". Sonra FARM\'ı oradaki simgesinden aç.',
+  desteksiz:'<b>Bu tarayıcı bildirim göstermiyor.</b> Uyarıların gelmesi için uygulamayı telefonda Chrome ile aç.',
+  kapali:'<b>Bildirim izni kapalı.</b> Uyarıların gelmesi için telefonun ayarlarından FARM bildirimlerine izin ver.',
+  sor:'<b>Uyarılar telefonuna bildirim olarak gelsin.</b> KS, party, mana ve ölüm uyarıları bütün gruba gider.'
+};
+function pushBar(){
+  var s=psState();if(!PS_TXT[s])return "";
+  return '<div class="banner pushbar'+(s==="sor"?'':' bad')+'"><span>'+PS_TXT[s]+'</span>'+(s==="sor"?'<button type="button" class="btn pri" data-act="push-on">Bildirimleri aç</button>':'')+'</div>';
+}
+function pushCard(){
+  var s=psState();if(s==="yok"||s==="bekle")return "";
+  var h='<section class="card"><div class="hd"><h2>Bildirimler</h2>'+pill(s==="acik"?"Açık":"Kapalı",s==="acik"?"good":"bad")+'</div><div class="body">';
+  if(s==="acik")h+='<p>Uyarılar bu telefona bildirim olarak gelir.</p><div class="row"><button class="btn" data-act="push-test">Deneme bildirimi gönder</button></div>';
+  else h+='<p>'+PS_TXT[s]+'</p>'+(s==="sor"?'<div class="row"><button class="btn pri" data-act="push-on">Bildirimleri aç</button></div>':'');
+  return h+'<p class="small muted">Slotta KS olup kutu gelmezse, partiden biri çıkarsa, birinin manası biterse ya da biri ölürse bütün gruba bildirim gider. Gören "Haberim var"a basar, bildirim herkes için susar.</p></div></section>';
+}
+function psB64(a){var t="";for(var i=0;i<a.length;i++)t+=String.fromCharCode(a[i]);return btoa(t).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
+function psBytes(k){var t=atob(String(k).replace(/-/g,"+").replace(/_/g,"/")),a=new Uint8Array(t.length);for(var i=0;i<t.length;i++)a[i]=t.charCodeAt(i);return a;}
+function psKeyOk(sub){var k=sub&&sub.options&&sub.options.applicationServerKey;return !k||psB64(new Uint8Array(k))===uy.key;}
+function psSend(sub){
+  var j=sub.toJSON(),k=j.keys||{},ua=/iPhone|iPad/.test(navigator.userAgent)?"iPhone":/Android/.test(navigator.userAgent)?"Android":"Bilgisayar";
+  return api("farm_push_sub",{p_endpoint:sub.endpoint,p_p256dh:k.p256dh,p_auth:k.auth,p_ua:ua}).then(function(){if(sess.me)store.set("push",sess.me.user.id+"|"+sub.endpoint);});
+}
+function psAfter(){
+  uyPaint();
+  var ae=document.activeElement;
+  if(cur&&state&&route()==="hesap"&&!(dlg&&dlg.open)&&!(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)))render();
+}
+/* Açılışta: bu telefonda abonelik var mı; varsa sunucu bu hesaba yazmış mı (hesap değiştiyse yeniden yazılır) */
+function psCheck(){
+  if(!psSup()||!uy.key){ps.checked=true;return;}
+  navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription();}).then(function(sub){
+    ps.sub=(sub&&psKeyOk(sub))?sub:null;ps.checked=true;
+    if(ps.sub&&Notification.permission==="granted"&&sess.me&&store.get("push")!==sess.me.user.id+"|"+sub.endpoint)return psSend(sub);
+  }).catch(function(){ps.checked=true;}).then(psAfter);
+}
+function psEnable(t){
+  if(ps.busy||!psSup()||!uy.key)return;
+  ps.busy=true;if(t)t.disabled=true;
+  var ask=null;
+  try{ask=Notification.requestPermission();}catch(e){}
+  if(!ask||!ask.then)ask=new Promise(function(res){try{Notification.requestPermission(res);}catch(e){res(Notification.permission);}});
+  ask.then(function(pm){
+    if(pm!=="granted")throw say("Bildirim izni verilmedi. Telefonun ayarlarından açabilirsin.");
+    return navigator.serviceWorker.ready;
+  }).then(function(reg){
+    return reg.pushManager.getSubscription().then(function(old){
+      if(old&&!psKeyOk(old))return old.unsubscribe().then(function(){return null;});
+      return old;
+    }).then(function(sub){return sub||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:psBytes(uy.key)});});
+  }).then(function(sub){ps.sub=sub;ps.checked=true;return psSend(sub);
+  }).then(function(){ps.busy=false;toast("Bildirimler açıldı");psAfter();},
+          function(e){ps.busy=false;toast(e&&e.text?e.text:"Bildirim açılamadı. Tekrar dene.");psAfter();});
+}
+/* Gözcü sayfası (yönetici): grup uyarılarını kendisi için susturma + son uyarılar */
+function gzUyari(){
+  if(!uy.on)return "";
+  var h='<div class="hd"><h2>Grup uyarıları</h2><span class="small muted">KS, party, mana, ölüm</span></div><div class="gz">'+
+    gzRow("Bana bildirim",uy.muted?'<b>Sessizde</b><small>Grup uyarıları sana gelmez, üyelere gelir. Gözcü uyarıları sana gelmeye devam eder.</small>':'<b>Açık</b><small>Grup uyarıları senin telefonuna da gelir</small>',uy.muted?"warn":"",
+      '<button class="btn" data-act="al-mute" data-m="'+(uy.muted?0:1)+'">'+(uy.muted?'Aç':'Sessize al')+'</button>')+'</div>';
+  if(uy.log&&uy.log.length){
+    h+='<div class="hd alsub"><h2>Son uyarılar</h2></div><div class="list">'+uy.log.slice(0,10).map(function(a){
+      return '<div class="item"><div class="who"><b>'+esc(a.t)+'</b><span>'+uyHm(a.since)+(a.until?(Date.parse(a.until)-Date.parse(a.since)<45000?' · 1 dk sürmedi':' · '+uyDur(a.since,a.until)+' sürdü'):' · sürüyor')+' · '+
+        (a.kind==="gozcu"?'sadece sana':(a.ack?esc(a.ack)+' haberdar':'kimse basmadı'))+' · '+nf0.format(a.push_n||0)+' bildirim</span></div></div>';
+    }).join("")+'</div>';
+  }
+  return h+'<div class="ft">Bu uyarılar bütün üyelerin telefonuna gider, üyelerde susturma yoktur. Biri "Haberim var"a basana kadar 10 dakikada bir tekrar eder. Basıldıktan 3 saat sonra hâlâ sürüyorsa yine sorar.</div>';
+}
+function uyLogPull(){
+  if(!sess.token||!cur||!isAdmin()||!uy.on||Date.now()-uy.logAt<55000)return;
+  var id=cur.id;uy.logAt=Date.now();
+  api("farm_alert_log",{p_group:id}).then(function(j){if(cur&&cur.id===id){uy.log=Array.isArray(j)?j:[];uyPaint();}}).catch(function(){});
+}
+
 /* ---------- ekranlar ---------- */
 /* Üst şerit düğmeleri (Mehmet 01.12: "uygulamayı açınca üstte yanıp sönsün nasıl kullanılır diye", "panele çıkış giriş gibi şeyler olmalı").
    "Nasıl kullanılır?" izlenene kadar yanıp söner, izlenince sakin durur. "Çıkış" yanlışlıkla basılmasın diye iki dokunuş ister. */
@@ -880,7 +1011,10 @@ function nkOpen(){
   d.showModal();
   try{var p=v.play(); if(p&&p.catch)p.catch(function(){});}catch(e){}
 }
-function doLogout(){var tk=sess.token;dropSession();render();if(tk)rpc("farm_logout",{p_token:tk}).catch(function(){});}
+function doLogout(){
+  var tk=sess.token,pe=(store.get("push")||"").split("|")[1]||"";dropSession();render();if(!tk)return;
+  (pe?rpc("farm_push_unsub",{p_token:tk,p_endpoint:pe}).catch(function(){}):Promise.resolve()).then(function(){return rpc("farm_logout",{p_token:tk});}).catch(function(){});
+}
 function navTabs(){
   var t=[["ozet","Özet"],["gunluk","Günlük"],["droplar","Droplar"],["masraflar","Masraflar"],["pay","Haftalık Pay"],["slotlar","Slotlar"],["ekran","Ekran"]];
   if(isAdmin())t.push(["gozcu","Gözcü"]);
@@ -941,7 +1075,7 @@ function render(){
   if(tab==="gozcu"){var fr0=$("gz-frame");if(fr0&&$("gz-status")&&fr0.getAttribute("data-src")===gzPanelUrl()){gzPaint();gzStart();return;}}
   var h='<header class="top"><div class="wrap"><div class="brand"><div class="bt"><b>FARM</b>'+topBtns()+'</div><span><strong>'+esc(g.name)+'</strong> · '+esc(g.server)+' · Başlangıç '+fd(g.start)+' · '+r.farmCount+' farm karakteri'+(pazar?' + pazar çarı':'')+(r.hours?' · Toplam '+H(r.hours)+' saat farm':'')+'</span></div>'+
     '<nav class="tabs" aria-label="Sayfalar">'+navTabs().map(function(t){return '<a href="#'+t[0]+'"'+(t[0]===tab?' aria-current="page"':'')+'>'+t[1]+'</a>';}).join("")+'</nav></div></header>';
-  h+='<main class="wrap">';
+  h+='<main class="wrap"><div id="uyari">'+uyHtml()+'</div>';
   if(unsaved)h+='<div class="banner bad">Son değişiklik kaydedilemedi. <button class="btn" data-act="save-retry">Tekrar dene</button></div>';
   if(cur.locked)h+='<div class="banner">Bu grubun süresi doldu. Kayıtlar görünür ama değiştirilemez.</div>';
   if(DATA_TABS[tab]){
@@ -1032,6 +1166,7 @@ function vHesap(){
   var roleTxt={owner:"Sistem sahibi",admin:"Grup yöneticisi",member:"Üye"}[cur.role]||"";
   var h='<section class="card"><div class="hd"><h2>Hesap</h2><span class="small muted">'+roleTxt+'</span></div><div class="body"><div class="fact"><span class="big">'+esc(u.username)+'</span><span class="eq">'+esc(u.email||"")+(cur.person?' · Çizelgede: '+esc(cur.person):'')+'</span></div>'+
     '<div class="row"><button class="btn" data-act="pw">Şifre değiştir</button><button class="btn" data-act="logout">Çıkış yap</button></div></div></section>';
+  h+=pushCard();
   if(isAdmin())h+='<section class="card"><div class="hd"><h2>Grup</h2><span class="small muted">'+esc(untilText(cur))+'</span></div><div class="body"><div class="fact"><span class="big">'+esc(state.group.name)+'</span><span class="eq">'+esc(state.group.server)+' · Başlangıç '+fd(state.group.start)+'</span></div>'+(canEdit?'<div class="row"><button class="btn" data-act="group-settings">Grup ayarları</button></div>':'')+'</div></section>';
   h+='<section class="card"><div class="hd"><h2>Telefona kur</h2></div><div class="body">'+(installEvt?'<div class="row"><button class="btn pri" data-act="install">Telefona kur</button></div>':'')+
     '<p><b>iPhone:</b> Safari\'de alttaki Paylaş düğmesine, sonra "Ana Ekrana Ekle"ye dokun.</p><p><b>Android:</b> Chrome\'da sağ üstteki üç noktaya, sonra "Uygulamayı yükle" ya da "Ana ekrana ekle"ye dokun.</p>'+
@@ -1498,6 +1633,24 @@ document.addEventListener("click",function(ev){
   if(a==="ek-ask"){ekAsk();return;}
   if(a==="save-retry"){save();return;}
   if(a==="panel-link"){if(isAdmin())panelForm();return;}
+  if(a==="al-ack"){
+    t.disabled=true;
+    api("farm_alert_ack",{p_group:cur.id,p_id:+d.id}).then(function(j){uySet(j);uyPaint();toast("Tamam, bildirim susturuldu");},function(e){t.disabled=false;fail(e);});
+    return;
+  }
+  if(a==="push-on"){psEnable(t);return;}
+  if(a==="push-test"){
+    t.disabled=true;
+    api("farm_push_test").then(function(j){toast(j&&j.sent?"Gönderildi, birkaç saniyede gelir":"Gönderilemedi. Çıkış yapıp yeniden gir, bildirimleri tekrar aç.");setTimeout(function(){if(t.isConnected)t.disabled=false;},5000);},
+      function(e){t.disabled=false;if(e&&e.code==="too_many")toast("Az önce gönderildi, biraz bekle");else fail(e);});
+    return;
+  }
+  if(a==="al-mute"){
+    if(!isAdmin())return;
+    t.disabled=true;
+    api("farm_alert_mute",{p_group:cur.id,p_mute:d.m==="1"}).then(function(j){uySet(j);uyPaint();toast(uy.muted?"Grup uyarıları sana gelmeyecek":"Grup uyarıları sana da gelecek");},function(e){t.disabled=false;fail(e);});
+    return;
+  }
   if(a==="copy-code"){
     if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(cur.join_code).then(function(){toast("Kod kopyalandı");},function(){toast("Kopyalanamadı, kodu elle yaz");});
     else toast("Kopyalanamadı, kodu elle yaz");
@@ -1546,6 +1699,7 @@ window.addEventListener("message",function(e){
 });
 window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();installEvt=e;if(sess.me&&cur&&state&&route()==="hesap")render();});
 document.addEventListener("visibilitychange",function(){
+  if(!document.hidden&&sess.token&&cur&&state)uyPull();
   if(document.hidden||!sess.token||Date.now()-lastLoad<60000)return;
   if(saving||unsaved||(dlg&&dlg.open))return;
   if(cur&&state)openGroup(cur.id).catch(function(e){if(e.code==="auth")fail(e);}); else start();
@@ -1557,6 +1711,12 @@ setInterval(function(){
     if(j&&j.version!==cur.version&&!saving&&!unsaved&&!(dlg&&dlg.open))return openGroup(cur.id);
   }).catch(function(e){if(e&&e.code==="auth")fail(e);});
 },90000);
+setInterval(function(){if(!document.hidden&&sess.token&&cur&&state)uyPull();},30000);
+if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",function(e){
+  if(!e.data||typeof e.data.farmGo!=="string")return;
+  if(/^#[a-z]{2,12}$/.test(e.data.farmGo)&&sess.token&&!(dlg&&dlg.open))location.hash=e.data.farmGo;
+  uyPull();
+});
 if(!CFG.url){$("app").innerHTML='<div class="wrap" style="padding-block:40px"><p class="muted">Uygulama henüz kurulmadı.</p></div>';}
 else{
   render(); start();

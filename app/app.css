@@ -340,3 +340,26 @@ dialog.imgdlg .nkbar{position:sticky;top:0;background:#0d0906;z-index:1}
 .imgw.big{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .imgw.big img{width:260%;max-width:none;cursor:zoom-out}
 .imghint{margin:0;padding:0 10px 8px;color:#cdbb95}
+
+/* grup uyarıları: her sayfanın üstünde kırmızı kart, "Haberim var" düğmesi, bildirim açma şeridi */
+#uyari{display:grid;gap:10px}
+#uyari:empty{display:none}
+.alarm{border:2px solid var(--bad);background:color-mix(in srgb,var(--bad) 9%,var(--surface));border-radius:12px;padding:14px 16px;display:grid;gap:8px}
+.alarm .al-h{display:flex;gap:10px;align-items:center}
+.alarm .al-h b{font-size:17px;line-height:1.25}
+.alarm .al-ic{flex:none;width:26px;height:26px;border-radius:50%;background:var(--bad);color:var(--surface);display:grid;place-items:center;font-weight:800;font-size:16px;animation:alpulse 1.2s ease-in-out infinite}
+.alarm p{margin:0;font-size:14px}
+.alarm .al-s{color:var(--muted);font-size:12.5px}
+.alarm .btn.pri{background:var(--bad);border-color:var(--bad);color:var(--surface);font-weight:700}
+.alarm .al-n{font-size:12px;color:var(--muted);text-align:center}
+.alarm.ack{border:1px solid var(--line);background:var(--surface)}
+.alarm.ack .al-ic{background:var(--warn);animation:none}
+.alarm .al-ok{font-weight:600;color:var(--good);font-size:14px}
+.alarm.gz{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--surface))}
+.alarm.gz .al-ic{background:var(--warn)}
+@keyframes alpulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.alarm .al-ic{animation:none}}
+.pushbar{display:flex;gap:8px 12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.pushbar span{flex:1 1 220px}
+.pushbar .btn{margin-left:0;flex:none;padding:8px 14px}
+.card>.hd.alsub{border-top:1px solid var(--line)}
