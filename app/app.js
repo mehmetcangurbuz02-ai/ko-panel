@@ -231,7 +231,7 @@ function vDrop(r){
     });
     h+='</tbody></table></div></details>';
   });
-  h+='<div class="ft">Stoktaki itemin fiyatı pazardan kendiliğinden gelir ve saatte bir yenilenir. Tek bir pahalı satış ilanı fiyat sayılmaz: o zaman alıcıların verdiği fiyat yazılır. Pazarda fiyatı bulunamayan itemde fiyat boş kalır; dropa dokunup kendin yazarsın, elle yazılan fiyat değişmez. Yazım: 2,32M = 2.320.000, 900K = 900.000.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca tanesinin cebe giren fiyatı yazılır, toplamı uygulama hesaplar ve paya o girer. Bir kısmı satıldıysa kalanı depoda kalır. Monster Stone burada sayılmaz, Günlük\'te görünür.</div></section>';
+  h+='<div class="ft">Stoktaki itemin fiyatı pazardan kendiliğinden gelir ve saatte bir yenilenir. Tek bir pahalı satış ilanı fiyat sayılmaz: o zaman alıcıların verdiği fiyat yazılır. Pazarda fiyatı bulunamayan itemde fiyat boş kalır; dropa dokunup kendin yazarsın, elle yazılan fiyat değişmez. Yazım: 2,32M = 2.320.000, 900K = 900.000.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca tanesinin pazardaki satış fiyatı yazılır; uygulama toplamdan %3 pazar vergisini düşer, paya kalan girer. Bir kısmı satıldıysa kalanı depoda kalır. Monster Stone burada sayılmaz, Günlük\'te görünür.</div></section>';
   return h;
 }
 
@@ -491,7 +491,7 @@ function commit(){applyMarket();render();save();}
 /* Droplar'da fiyat hücresi: fiyatın nereden geldiği küçük yazıyla belli olur */
 function unitCell(d){
   /* satılmış satırda tanesinin satış fiyatı görünür */
-  if(d.status==="Satıldı"&&Number(d.sold)&&Number(d.qty))return M(Number(d.sold)/Number(d.qty))+'<br><span class="src">satış fiyatı</span>';
+  if(d.status==="Satıldı"&&Number(d.sold)&&Number(d.qty))return M(Number(d.sold)/Number(d.qty))+'<br><span class="src">'+(d.tax?'vergi düşülmüş':'satış fiyatı')+'</span>';
   if(Number(d.unit)){
     var tag=d.status==="Satıldı"?"":(d.unitBy==="el"?"elle yazıldı":(d.unitSrc==="alis"?"alıcı fiyatı":""));
     return M(Number(d.unit))+(tag?'<br><span class="src">'+tag+'</span>':'');
@@ -543,16 +543,17 @@ function amtWire(id,qtyId,hint){
 }
 function coins(c){return nf0.format(c);}
 /* Satış (Mehmet 01.12: "item düşmüşse oraya şu fiyata satıldı gireyim, bitti"): kaç tane, tanesi kaça; toplamı uygulama hesaplar */
+var TAX=0.03; /* pazar vergisi %3 (Mehmet 11.12: "satıldığında %3 vergiyi düşerek hesaplicaksın") */
 function sellForm(d){
   var max=Math.max(1,Number(d.qty)||1),ref=Number(d.unit)||0,unit=ref>=1?"M":"K";
   openForm(d.item,
     '<p class="full small muted">'+nf0.format(max)+' tane '+(d.status==="Pazarda"?"pazarda":"depoda")+(ref?', güncel fiyat '+M(ref):'')+'. Sattığın kadarını yaz, kalanı depoda kalır.</p>'+
     '<label class="full">Kaç tane sattın?<input type="number" inputmode="numeric" name="n" id="s-n" min="1" max="'+max+'" step="1" required value="'+max+'"></label>'+
-    '<label class="full">Tanesi kaça sattın? (cebe giren)'+amtBox("s-p",unit,unit==="M"?"2,32":"365")+'<small class="coin" id="s-p-h"></small></label>',
+    '<label class="full">Tanesi kaça sattın? (pazardaki satış fiyatı)'+amtBox("s-p",unit,unit==="M"?"2,32":"365")+'<small class="coin" id="s-p-h"></small></label>',
     function(f){
       var n=Math.min(max,Math.max(1,Math.round(Number(f.get("n"))||max))),c=amtParse(f.get("s-p"),f.get("s-p-u"));
       var o=JSON.parse(JSON.stringify(d));
-      o.qty=n;o.status="Satıldı";o.sold=c*n/1e6;o.soldDate=today();
+      o.qty=n;o.status="Satıldı";o.sold=Math.round(c*n*(1-TAX))/1e6;o.soldGross=c*n/1e6;o.tax=TAX;o.soldDate=today();
       state.drops[state.drops.indexOf(d)]=o;
       if(n<max){var rest=JSON.parse(JSON.stringify(d));rest.id=nextId(state.drops);rest.qty=max-n;state.drops.push(rest);}
     });
@@ -561,7 +562,7 @@ function sellForm(d){
   var b=document.createElement("button");b.type="button";b.className="btn";b.id="f-more";b.textContent="Düzenle";
   b.onclick=function(){dlg.close();dropForm(d);};
   dlg.querySelector(".actions").insertBefore(b,dlg.querySelector(".actions .r"));
-  amtWire("s-p","s-n",function(c,n){return "= tanesi "+coins(c)+" · toplam "+coins(c*n)+" ("+nf0.format(n)+" tane)";});
+  amtWire("s-p","s-n",function(c,n){return "= tanesi "+coins(c)+" · toplam "+coins(c*n)+" ("+nf0.format(n)+" tane) · %3 vergi "+coins(Math.round(c*n*TAX))+" · cebe giren "+coins(Math.round(c*n*(1-TAX)));});
   $("s-p").focus();
 }
 /* Masraf (Mehmet 01.12: "bu kadar genie aldım, şunu aldım diyeyim, düşülsün"): ne, kaç tane, tanesi kaça; kasadan düşülür */
