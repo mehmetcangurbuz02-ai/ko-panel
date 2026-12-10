@@ -474,7 +474,7 @@ function applyMarket(){
     else{d.unit=0;delete d.unitSrc;}
     seen(m.at);
   });
-  if(latest){var dt=new Date(latest);rt.date=iso(dt);rt.itemDate=rt.date;rt.time=String(dt.getHours()).padStart(2,"0")+":"+String(dt.getMinutes()).padStart(2,"0");rt.itemSrc="USKOBAK";rt.autoNote="Fiyatlar saatte bir kendiliğinden yenilenir.";}
+  if(latest){var dt=new Date(latest);rt.date=iso(dt);rt.itemDate=rt.date;rt.time=String(dt.getHours()).padStart(2,"0")+":"+String(dt.getMinutes()).padStart(2,"0");rt.itemSrc="USKO Pazar";rt.autoNote="Fiyatlar USKO Pazar'dan çekilmiştir, saatte bir yenilenir.";}
 }
 function openGroup(id){
   return api("farm_group",{p_group:id}).then(function(j){
