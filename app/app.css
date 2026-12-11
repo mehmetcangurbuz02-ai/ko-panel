@@ -363,3 +363,5 @@ dialog.imgdlg .nkbar{position:sticky;top:0;background:#0d0906;z-index:1}
 .pushbar span{flex:1 1 220px}
 .pushbar .btn{margin-left:0;flex:none;padding:8px 14px}
 .card>.hd.alsub{border-top:1px solid var(--line)}
+/* Günlük kaldırıldı (11.12): Özet'te 3 kutu */
+@media (min-width:861px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}

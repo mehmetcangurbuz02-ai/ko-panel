@@ -115,11 +115,10 @@ function vOzet(r){
   var tl=TLm(r.net);
   var h='<section class="kpis" aria-label="Genel durum">'+
     kasaKpi(r)+
-    '<div class="kpi k-hours"><span class="lab">Farm süresi</span><span class="val num">'+(r.hours?H(r.hours)+' saat':'-')+'</span><span class="sub">'+state.days.length+' gün kaydı</span></div>'+
     '<div class="kpi"><span class="lab">Satış</span><span class="val num">'+M(r.sales)+'</span><span class="sub">'+nf0.format(r.soldQty)+' item satıldı'+(r.waitQty?' · '+nf0.format(r.waitQty)+' bekliyor (yaklaşık '+M(r.waitVal)+')':'')+'</span></div>'+
     '<div class="kpi"><span class="lab">Masraf</span><span class="val num">'+M(r.exp)+'</span><span class="sub">'+state.expenses.length+' kayıt</span></div></section>';
   // paylar
-  h+='<div class="grid2"><section class="card"><div class="hd"><h2>Paylar</h2><span class="small muted">Bir karakterin sahibine '+M(r.perShare*(1-g.ownerShare))+'</span></div>'+
+  h+='<section class="card"><div class="hd"><h2>Paylar</h2><span class="small muted">Bir karakterin sahibine '+M(r.perShare*(1-g.ownerShare))+'</span></div>'+
      '<div class="tbl"><table><thead><tr><th>Kime</th><th class="r">Hak edilen</th><th class="r">Ödenen</th><th class="r">Kalan</th></tr></thead><tbody>';
   r.people.forEach(function(p){
     h+='<tr><td><div class="who"><b>'+esc(p.name)+'</b><span>'+p.chars+' karakter</span></div></td><td class="r num'+Mcls(p.earned)+'">'+M(p.earned)+'</td><td class="r num">'+M(p.paid)+'</td><td class="r num'+Mcls(p.left)+'"><b>'+M(p.left)+'</b></td></tr>';
@@ -128,20 +127,11 @@ function vOzet(r){
   var tE=sum(r.people,function(p){return p.earned;})+r.mgr.earned,tP=sum(r.people,function(p){return p.paid;})+r.mgr.paid;
   h+='<tr class="total"><td>Toplam</td><td class="r num">'+M(tE)+'</td><td class="r num">'+M(tP)+'</td><td class="r num">'+M(tE-tP)+'</td></tr>';
   h+='</tbody></table></div><div class="ft">Önce masraflar düşülür, kalan '+r.farmCount+' farm karakterine bölünür. Her payın yarısı karakterin sahibine, yarısı '+esc(adEk(g.mgrName,"e"))+' gider ('+esc(g.mgrLabel)+'). Pazar çarı pay almaz. Ödeme haftalık, trade ile.</div></section>';
-  // son günler
-  var days=state.days.slice().sort(byDateDesc).slice(0,5);
-  h+='<section class="card"><div class="hd"><h2>Son günler</h2><a class="small" href="#gunluk">Tümü</a></div><div class="days">';
-  if(!days.length)h+='<div class="empty">Henüz gün kaydı yok. İlk farm günü girilince saat, yer ve kazanç burada görünür.</div>';
-  days.forEach(function(d){
-    var f=dayFigures(d), ev=(d.events||[]).length;
-    h+='<div class="day"><div class="d">'+fs(d.date)+'<small>'+wd(d.date)+'</small></div><div class="m"><b>'+H(dayHours(d))+' saat</b>'+(d.place?' · '+esc(d.place):'')+'<br>'+nf0.format(f.qty)+' drop'+(ev?' · '+ev+' olay':'')+' '+pill(d.closed?"Kapandı":"Açık",d.closed?"good":"warn")+'</div><div class="v'+Mcls(f.val-f.exp)+'">'+M(f.val-f.exp)+'</div></div>';
-  });
-  h+='</div><div class="ft">Gün sonucu = o günün droplarının değeri − o günün masrafı.</div></section></div>';
   // aylık kapanış
-  h+='<section class="card"><div class="hd"><h2>Aylık kapanış</h2><span class="small muted">Ay, başlangıç gününden sayılır</span></div><div class="tbl"><table><thead><tr><th>Ay</th><th class="r">Farm saati</th><th class="r sm-hide">Satış</th><th class="r sm-hide">Masraf</th><th class="r">Temiz kar</th><th>Durum</th></tr></thead><tbody>';
-  if(!r.months.length)h+='<tr><td colspan="6" class="muted">Farm '+fd(g.start)+' tarihinde başlıyor.</td></tr>';
+  h+='<section class="card"><div class="hd"><h2>Aylık kapanış</h2><span class="small muted">Ay, başlangıç gününden sayılır</span></div><div class="tbl"><table><thead><tr><th>Ay</th><th class="r sm-hide">Satış</th><th class="r sm-hide">Masraf</th><th class="r">Temiz kar</th><th>Durum</th></tr></thead><tbody>';
+  if(!r.months.length)h+='<tr><td colspan="5" class="muted">Farm '+fd(g.start)+' tarihinde başlıyor.</td></tr>';
   r.months.slice().reverse().forEach(function(m){
-    h+='<tr><td><b>'+m.n+'. ay</b> <span class="small muted">'+fs(m.a)+'–'+fs(m.b)+'</span></td><td class="r num">'+H(m.hours)+'</td><td class="r num sm-hide">'+M(m.sales)+'</td><td class="r num sm-hide">'+M(m.exp)+'</td><td class="r num'+Mcls(m.net)+'"><b>'+M(m.net)+'</b></td><td>'+(canEdit?'<button class="chip" data-act="toggle-month" data-m="'+m.a+'" aria-pressed="'+m.closed+'">'+(m.closed?"Kapandı":"Açık")+'</button>':pill(m.closed?"Kapandı":"Açık",m.closed?"good":"warn"))+'</td></tr>';
+    h+='<tr><td><b>'+m.n+'. ay</b> <span class="small muted">'+fs(m.a)+'–'+fs(m.b)+'</span></td><td class="r num sm-hide">'+M(m.sales)+'</td><td class="r num sm-hide">'+M(m.exp)+'</td><td class="r num'+Mcls(m.net)+'"><b>'+M(m.net)+'</b></td><td>'+(canEdit?'<button class="chip" data-act="toggle-month" data-m="'+m.a+'" aria-pressed="'+m.closed+'">'+(m.closed?"Kapandı":"Açık")+'</button>':pill(m.closed?"Kapandı":"Açık",m.closed?"good":"warn"))+'</td></tr>';
   });
   h+='</tbody></table></div></section>';
   // ekip
@@ -231,7 +221,7 @@ function vDrop(r){
     });
     h+='</tbody></table></div></details>';
   });
-  h+='<div class="ft">Stoktaki itemin fiyatı pazardaki en ucuz satıştan %3 vergi düşülerek kendiliğinden gelir ve saatte bir yenilenir (pazarda 10M ise burada 9,7M). Tek bir pahalı satış ilanı fiyat sayılmaz: o zaman alıcıların verdiği fiyat yazılır. Pazarda fiyatı bulunamayan itemde fiyat boş kalır; dropa dokunup kendin yazarsın, elle yazılan fiyat değişmez. Yazım: 2,32M = 2.320.000, 900K = 900.000.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca tanesinin pazardaki satış fiyatı yazılır; uygulama toplamdan %3 pazar vergisini düşer, paya kalan girer. Bir kısmı satıldıysa kalanı depoda kalır. Monster Stone burada sayılmaz, Günlük\'te görünür.</div></section>';
+  h+='<div class="ft">Stoktaki itemin fiyatı pazardaki en ucuz satıştan %3 vergi düşülerek kendiliğinden gelir ve saatte bir yenilenir (pazarda 10M ise burada 9,7M). Tek bir pahalı satış ilanı fiyat sayılmaz: o zaman alıcıların verdiği fiyat yazılır. Pazarda fiyatı bulunamayan itemde fiyat boş kalır; dropa dokunup kendin yazarsın, elle yazılan fiyat değişmez. Yazım: 2,32M = 2.320.000, 900K = 900.000.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca tanesinin pazardaki satış fiyatı yazılır; uygulama toplamdan %3 pazar vergisini düşer, paya kalan girer. Bir kısmı satıldıysa kalanı depoda kalır. Monster Stone burada sayılmaz.</div></section>';
   return h;
 }
 
@@ -1018,7 +1008,7 @@ function doLogout(){
   (pe?rpc("farm_push_unsub",{p_token:tk,p_endpoint:pe}).catch(function(){}):Promise.resolve()).then(function(){return rpc("farm_logout",{p_token:tk});}).catch(function(){});
 }
 function navTabs(){
-  var t=[["ozet","Özet"],["gunluk","Günlük"],["droplar","Droplar"],["masraflar","Masraflar"],["pay","Haftalık Pay"],["slotlar","Slotlar"],["ekran","Ekran"]];
+  var t=[["ozet","Özet"],["droplar","Droplar"],["masraflar","Masraflar"],["pay","Haftalık Pay"],["slotlar","Slotlar"],["ekran","Ekran"]];
   if(isAdmin())t.push(["gozcu","Gözcü"]);
   if(isAdmin())t.push(["uyeler","Üyeler"+(cur.pending?' <span class="badge">'+cur.pending+'</span>':'')]);
   t.push(["hesap","Hesap"]);
@@ -1087,7 +1077,7 @@ function render(){
   }else h+=({ekran:vEkran,gozcu:vGozcu,uyeler:vUyeler,hesap:vHesap,sistem:vSistem}[tab])();
   h+='</main>';
   if(canEdit&&tab==="slotlar")h+='<div class="fab"><button class="btn" data-act="new-ks">+ KS kaydı</button><button class="btn pri" data-act="new-slot">+ Slot bakışı</button></div>';
-  else if(canEdit&&DATA_TABS[tab])h+='<div class="fab"><button class="btn" data-act="new-exp">+ Masraf</button><button class="btn" data-act="new-day">+ Gün</button><button class="btn pri" data-act="new-drop">+ Drop</button></div>';
+  else if(canEdit&&DATA_TABS[tab])h+='<div class="fab"><button class="btn" data-act="new-exp">+ Masraf</button><button class="btn pri" data-act="new-drop">+ Drop</button></div>';
   app.innerHTML=h;
   var act=app.querySelector('nav.tabs a[aria-current="page"]');
   if(act){var nv=act.parentNode;nv.scrollLeft+=act.getBoundingClientRect().left-nv.getBoundingClientRect().left-48;}
