@@ -231,7 +231,7 @@ function vDrop(r){
     });
     h+='</tbody></table></div></details>';
   });
-  h+='<div class="ft">Stoktaki itemin fiyatı pazardan kendiliğinden gelir ve saatte bir yenilenir. Tek bir pahalı satış ilanı fiyat sayılmaz: o zaman alıcıların verdiği fiyat yazılır. Pazarda fiyatı bulunamayan itemde fiyat boş kalır; dropa dokunup kendin yazarsın, elle yazılan fiyat değişmez. Yazım: 2,32M = 2.320.000, 900K = 900.000.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca tanesinin pazardaki satış fiyatı yazılır; uygulama toplamdan %3 pazar vergisini düşer, paya kalan girer. Bir kısmı satıldıysa kalanı depoda kalır. Monster Stone burada sayılmaz, Günlük\'te görünür.</div></section>';
+  h+='<div class="ft">Stoktaki itemin fiyatı pazardaki en ucuz satıştan %3 vergi düşülerek kendiliğinden gelir ve saatte bir yenilenir (pazarda 10M ise burada 9,7M). Tek bir pahalı satış ilanı fiyat sayılmaz: o zaman alıcıların verdiği fiyat yazılır. Pazarda fiyatı bulunamayan itemde fiyat boş kalır; dropa dokunup kendin yazarsın, elle yazılan fiyat değişmez. Yazım: 2,32M = 2.320.000, 900K = 900.000.'+(rates().time?' Son okuma '+fd(rates().itemDate)+' '+esc(rates().time)+'.':'')+' Satılınca tanesinin pazardaki satış fiyatı yazılır; uygulama toplamdan %3 pazar vergisini düşer, paya kalan girer. Bir kısmı satıldıysa kalanı depoda kalır. Monster Stone burada sayılmaz, Günlük\'te görünür.</div></section>';
   return h;
 }
 
@@ -474,7 +474,7 @@ function applyMarket(){
     else{d.unit=0;delete d.unitSrc;}
     seen(m.at);
   });
-  if(latest){var dt=new Date(latest);rt.date=iso(dt);rt.itemDate=rt.date;rt.time=String(dt.getHours()).padStart(2,"0")+":"+String(dt.getMinutes()).padStart(2,"0");rt.itemSrc="USKO Pazar";rt.autoNote="Fiyatlar USKO Pazar'dan çekilmiştir, saatte bir yenilenir.";}
+  if(latest){var dt=new Date(latest);rt.date=iso(dt);rt.itemDate=rt.date;rt.time=String(dt.getHours()).padStart(2,"0")+":"+String(dt.getMinutes()).padStart(2,"0");rt.itemSrc="USKO Pazar";rt.autoNote="Fiyatlar USKO Pazar'dan çekilmiştir, %3 vergi düşülmüştür, saatte bir yenilenir.";}
 }
 function openGroup(id){
   return api("farm_group",{p_group:id}).then(function(j){
@@ -546,8 +546,9 @@ function coins(c){return nf0.format(c);}
 var TAX=0.03; /* pazar vergisi %3 (Mehmet 11.12: "satıldığında %3 vergiyi düşerek hesaplicaksın") */
 function sellForm(d){
   var max=Math.max(1,Number(d.qty)||1),ref=Number(d.unit)||0,unit=ref>=1?"M":"K";
+  var mi=market&&market.items&&market.items[String(d.item||"").trim()],mk=mi&&mi.s!=null&&d.unitBy!=="el"?Number(mi.s):0; /* pazardaki ham fiyat (vergi düşülmemiş) */
   openForm(d.item,
-    '<p class="full small muted">'+nf0.format(max)+' tane '+(d.status==="Pazarda"?"pazarda":"depoda")+(ref?', güncel fiyat '+M(ref):'')+'. Sattığın kadarını yaz, kalanı depoda kalır.</p>'+
+    '<p class="full small muted">'+nf0.format(max)+' tane '+(d.status==="Pazarda"?"pazarda":"depoda")+(ref?', güncel fiyat '+M(ref)+(mk?' (pazarda '+M(mk)+', %3 vergi düşülmüş)':''):'')+'. Sattığın kadarını yaz, kalanı depoda kalır.</p>'+
     '<label class="full">Kaç tane sattın?<input type="number" inputmode="numeric" name="n" id="s-n" min="1" max="'+max+'" step="1" required value="'+max+'"></label>'+
     '<label class="full">Tanesi kaça sattın? (pazardaki satış fiyatı)'+amtBox("s-p",unit,unit==="M"?"2,32":"365")+'<small class="coin" id="s-p-h"></small></label>',
     function(f){
