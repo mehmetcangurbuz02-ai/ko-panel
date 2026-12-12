@@ -67,6 +67,7 @@ function calc(){
     var A=iso(a),B=iso(b),w=between(A,B);
     var wp=r.shares?w.net/r.shares:0, own=wp*(1-g.ownerShare), mgr=w.net*g.ownerShare;
     var per={};s.people.forEach(function(p){per[p]=own*sum(fc.filter(function(c){return c.owner===p;}),function(c){return c.share;});});
+    yarimPay(g).forEach(function(x){if(per[x.name]==null)return;var v=wp*g.ownerShare*x.n;per[x.name]+=v;mgr-=v;});
     r.weeks.push({n:i+1,a:A,b:B,sales:w.sales,exp:w.exp,net:w.net,perShare:wp,own:own,mgr:mgr,per:per,paid:s.paid.indexOf(A)>=0});
   }
   r.months=[];
@@ -121,12 +122,12 @@ function vOzet(r){
   h+='<section class="card"><div class="hd"><h2>Paylar</h2><span class="small muted">Bir karakterin sahibine '+M(r.perShare*(1-g.ownerShare))+'</span></div>'+
      '<div class="tbl"><table><thead><tr><th>Kime</th><th class="r">Hak edilen</th><th class="r">Ödenen</th><th class="r">Kalan</th></tr></thead><tbody>';
   r.people.forEach(function(p){
-    h+='<tr><td><div class="who"><b>'+esc(p.name)+'</b><span>'+p.chars+' karakter</span></div></td><td class="r num'+Mcls(p.earned)+'">'+M(p.earned)+'</td><td class="r num">'+M(p.paid)+'</td><td class="r num'+Mcls(p.left)+'"><b>'+M(p.left)+'</b></td></tr>';
+    h+='<tr><td><div class="who"><b>'+esc(p.name)+'</b><span>'+payKimde(p.name,p.chars)+'</span></div></td><td class="r num'+Mcls(p.earned)+'">'+M(p.earned)+'</td><td class="r num">'+M(p.paid)+'</td><td class="r num'+Mcls(p.left)+'"><b>'+M(p.left)+'</b></td></tr>';
   });
-  h+='<tr class="mgr"><td class="wrap"><div class="who"><b>'+esc(g.mgrName)+'</b><span>'+esc(g.mgrLabel)+'</span></div></td><td class="r num'+Mcls(r.mgr.earned)+'">'+M(r.mgr.earned)+'</td><td class="r num">'+M(r.mgr.paid)+'</td><td class="r num'+Mcls(r.mgr.left)+'"><b>'+M(r.mgr.left)+'</b></td></tr>';
+  h+='<tr class="mgr"><td class="wrap"><div class="who"><b>Yönetim</b><span>'+esc(g.mgrLabel)+'</span></div></td><td class="r num'+Mcls(r.mgr.earned)+'">'+M(r.mgr.earned)+'</td><td class="r num">'+M(r.mgr.paid)+'</td><td class="r num'+Mcls(r.mgr.left)+'"><b>'+M(r.mgr.left)+'</b></td></tr>';
   var tE=sum(r.people,function(p){return p.earned;})+r.mgr.earned,tP=sum(r.people,function(p){return p.paid;})+r.mgr.paid;
   h+='<tr class="total"><td>Toplam</td><td class="r num">'+M(tE)+'</td><td class="r num">'+M(tP)+'</td><td class="r num">'+M(tE-tP)+'</td></tr>';
-  h+='</tbody></table></div><div class="ft">Önce masraflar düşülür, kalan '+r.farmCount+' farm karakterine bölünür. Her payın yarısı karakterin sahibine, yarısı '+esc(adEk(g.mgrName,"e"))+' gider ('+esc(g.mgrLabel)+'). Pazar çarı pay almaz. Ödeme haftalık, trade ile.</div></section>';
+  h+='</tbody></table></div><div class="ft">Önce masraflar düşülür, kalan '+r.farmCount+' farm karakterine bölünür. Her payın yarısı karakterin sahibine, yarısı yönetime gider ('+esc(g.mgrLabel)+').'+yarimNot()+' Pazar çarı pay almaz. Ödeme haftalık, trade ile.</div></section>';
   // aylık kapanış
   h+='<section class="card"><div class="hd"><h2>Aylık kapanış</h2><span class="small muted">Ay, başlangıç gününden sayılır</span></div><div class="tbl"><table><thead><tr><th>Ay</th><th class="r sm-hide">Satış</th><th class="r sm-hide">Masraf</th><th class="r">Temiz kar</th><th>Durum</th></tr></thead><tbody>';
   if(!r.months.length)h+='<tr><td colspan="5" class="muted">Farm '+fd(g.start)+' tarihinde başlıyor.</td></tr>';
@@ -249,7 +250,7 @@ function vPay(r){
   var g=state.group;
   var h='<section class="card"><div class="hd"><h2>Haftalık pay</h2><span class="small muted">Haftalar '+fd(g.start)+' tarihinden başlar, 7 gün sürer</span></div><div class="tbl"><table><thead><tr><th>Hafta</th><th class="r">Satış</th><th class="r">Masraf</th><th class="r">Temiz kar</th><th class="r">Karakter başı</th>';
   state.people.forEach(function(p){h+='<th class="r">'+esc(p)+'</th>';});
-  h+='<th class="r">'+esc(g.mgrName)+'</th><th>Ödeme</th></tr></thead><tbody>';
+  h+='<th class="r">Yönetim</th><th>Ödeme</th></tr></thead><tbody>';
   if(!r.weeks.length)h+='<tr><td colspan="'+(7+state.people.length)+'" class="muted">Farm '+fd(g.start)+' tarihinde başlıyor.</td></tr>';
   r.weeks.slice().reverse().forEach(function(w){
     h+='<tr><td><b>'+w.n+'. hafta</b> <span class="small muted">'+fs(w.a)+'–'+fs(w.b)+'</span></td><td class="r num">'+M(w.sales)+'</td><td class="r num">'+M(w.exp)+'</td><td class="r num'+Mcls(w.net)+'"><b>'+M(w.net)+'</b></td><td class="r num">'+M(w.own)+'</td>';
@@ -258,7 +259,7 @@ function vPay(r){
     var pl=w.paid?pill("Ödendi","good"):pill("Bekliyor","warn");
     h+='<td>'+(canEdit?'<button class="chip" data-act="toggle-paid" data-w="'+w.a+'" aria-pressed="'+w.paid+'">'+(w.paid?"Ödendi":"Ödenmedi")+'</button>':pl)+'</td></tr>';
   });
-  h+='</tbody></table></div><div class="ft">Pay, masraflar düşüldükten sonra cebe kalan paradır. Hafta, satış tarihine göre hesaplanır: o hafta satılanlar − o hafta yapılan masraflar. "Karakter başı" bir karakterin sahibine düşen tutardır. İki karakteri olan iki pay alır. '+esc(g.mgrName)+' sütunu: '+esc(g.mgrLabel)+'.</div></section>';
+  h+='</tbody></table></div><div class="ft">Pay, masraflar düşüldükten sonra cebe kalan paradır. Hafta, satış tarihine göre hesaplanır: o hafta satılanlar − o hafta yapılan masraflar. "Karakter başı" bir karakterin sahibine düşen tutardır. İki karakteri olan iki pay alır. Yönetim sütunu: '+esc(g.mgrLabel)+'.'+yarimNot()+'</div></section>';
   return h;
 }
 
@@ -649,13 +650,32 @@ function adEk(ad,tip){
   if(tip==="e")return s+"'"+(unlu?"y":"")+("aıou".indexOf(v)>=0?"a":"e");
   return s+"'"+(unlu?"n":"")+({a:"ı","ı":"ı",o:"u",u:"u",e:"i",i:"i","ö":"ü","ü":"ü"})[v]+"n";
 }
-/* Özet'in ana kutusu: kasadaki para = satış − masraf − ödenen paylar. Yarısı çar sahiplerinin, yarısı yöneticinin (Mehmet 01.12) */
+/* Özet'in ana kutusu: kasadaki para = satış − masraf − ödenen paylar. Toplu yazılır; "yarısı yöneticinin" yazmaz (Mehmet 12.12) */
 function kasaKpi(r){
-  var g=state.group,paid=sum(r.people,function(p){return p.paid;})+r.mgr.paid,kasa=r.net-paid;
-  var own=sum(r.people,function(p){return p.left;}),per=r.shares?own/r.shares:0,tl=TLm(kasa);
+  var g=state.group,paid=sum(r.people,function(p){return p.paid;})+r.mgr.paid,kasa=r.net-paid,tl=TLm(kasa);
   return '<div class="kpi main"><span class="lab">Kasa</span><span class="val num">'+M(kasa)+'</span>'+
-    '<span class="sub">'+(kasa?'Yarısı çar sahiplerinin: <b>'+M(own)+'</b>'+(r.shares?' (karakter başı '+M(per)+')':'')+'<br>Yarısı '+esc(adEk(g.mgrName,"in"))+': <b>'+M(r.mgr.left)+'</b><br>':'')+
-    GB(kasa/g.gbM)+(tl?' · '+tl:'')+(paid?' · şimdiye kadar ödenen '+M(paid):'')+'</span></div>';
+    '<span class="sub">'+GB(kasa/g.gbM)+(tl?' · '+tl:'')+(paid?' · şimdiye kadar ödenen '+M(paid):'')+'</span></div>';
+}
+/* (v249) Yönetim payından kişilere verilen yarım paylar: group.mgrSplit = [{name, n}] (Mehmet 12.12: "3 karakterin yarı payını
+   Orhan'a verdim, hem kendi karakterinin payını tam alacak hem 2 yarım pay"). Yarım pay = bir karakterin yönetime giden yarısı. */
+function yarimPay(g){
+  return ((g&&g.mgrSplit)||[]).map(function(x){return {name:String((x&&x.name)||"").trim(),n:Math.max(0,Number(x&&x.n)||0)};})
+    .filter(function(x){return x.name&&x.n>0&&x.name!==g.mgrName;});
+}
+function yarimSay(ad){return sum(yarimPay(state.group).filter(function(x){return x.name===ad;}),function(x){return x.n;});}
+/* Paylar tablosunda kişinin altında: "1 karakter" ya da "1 karakter tam pay + 2 yarım pay" */
+function payKimde(ad,k){
+  var n=yarimSay(ad); if(!n)return k+' karakter';
+  if(k>0&&n>=k)return k+' karakter tam pay'+(n>k?' + '+(n-k)+' yarım pay':'');
+  return (k?k+' karakter + ':'')+n+' yarım pay';
+}
+function yarimNot(){
+  var fc=farmChars();
+  return yarimPay(state.group).map(function(x){
+    var k=fc.filter(function(c){return c.owner===x.name;}).length;
+    if(k>0&&x.n>=k)return ' '+esc(x.name)+' kendi karakter'+(k>1?'lerinin':'inin')+' payını tam alır'+(x.n>k?', ayrıca '+(x.n-k)+' yarım pay alır':'')+'.';
+    return ' '+esc(x.name)+' yönetim payından '+x.n+' yarım pay alır.';
+  }).join("");
 }
 function save(){
   if(!cur||!state||!canEdit||saving)return;
