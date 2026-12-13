@@ -215,7 +215,7 @@ function vDrop(r){
   groupByDate(list).forEach(function(dt,i){
     var it=list.filter(function(x){return x.date===dt;});
     h+='<details class="grp"'+(i===0?' open':'')+'><summary><b>'+fd(dt)+'</b><span class="small muted">'+wd(dt)+'</span><span class="sum num"><b>'+nf0.format(sum(it,function(x){return x.qty;}))+'</b> drop · <b>'+M(sum(it,dropVal))+'</b></span></summary>';
-    h+='<div class="tbl"><table><thead><tr><th>Item</th><th class="r">Adet</th><th class="r">Güncel fiyat</th><th class="r">Değer</th></tr></thead><tbody>';
+    h+='<div class="tbl"><table><thead><tr><th>Item</th><th class="r">Adet</th><th class="r">'+(it.some(function(x){return x.unitDay;})?'Gün sonu fiyatı':'Güncel fiyat')+'</th><th class="r">Değer</th></tr></thead><tbody>';
     it.forEach(function(d){
       var soldTxt=d.status==="Satıldı"?' '+fs(soldDate(d)):'';
       h+='<tr'+(canEdit?' class="click" data-act="edit-drop" data-id="'+d.id+'"':'')+'><td><div class="who"><b>'+esc(d.item)+'</b><span>'+pill(d.status,statusKind(d.status))+soldTxt+(d.src==="gozcu"&&isAdmin()?' · gözcü':'')+(d.note?' '+esc(d.note):'')+'</span></div></td><td class="r num">'+nf0.format(d.qty)+'</td><td class="r num">'+unitCell(d)+'</td><td class="r num"><b>'+M(dropVal(d))+'</b></td></tr>';
@@ -291,6 +291,8 @@ function dropForm(d){
     function(f){
       var o={id:isNew?nextId(state.drops):d.id,date:f.get("date"),item:f.get("item").trim(),qty:Number(f.get("qty"))||1,unit:Number(f.get("unit"))||0,status:f.get("status"),sold:Number(f.get("sold"))||0,soldDate:f.get("soldDate")||"",note:f.get("note").trim()};
       if(d.src)o.src=d.src;
+      /* (v250) günü biten satırın kilidi düzenlemede kaybolmasın (fiyat ve tarih değişmediyse) */
+      if(d.unitDay&&o.date===d.date&&o.unit===(Number(d.unit)||0)){o.unitDay=d.unitDay;if(d.unitRaw)o.unitRaw=d.unitRaw;}
       /* fiyatı yönetici değiştirdiyse "elle" sayılır, pazar fiyatı üstüne yazmaz; kutu boşaltılırsa pazar fiyatına döner */
       if(o.unit&&(d.unitBy==="el"||o.unit!==(Number(d.unit)||0)))o.unitBy="el";else if(o.unit&&d.unitSrc)o.unitSrc=d.unitSrc;
       if(o.status==="Satıldı"&&!o.soldDate)o.soldDate=today();
@@ -457,15 +459,17 @@ function applyMarket(){
     if(v!=null){p.m=Number(v);delete p.none;}else{p.m=null;p.none=true;}
     seen(m.at);
   });});
-  /* stoktaki drop: sunucunun güvenli fiyatı (tek pahalı ilan fiyat sayılmaz). Elle yazılan fiyata dokunulmaz. */
+  /* stoktaki drop: sunucunun güvenli fiyatı (tek pahalı ilan fiyat sayılmaz). Elle yazılan fiyata dokunulmaz.
+     (v250) Günü biten satır o günün sonundaki fiyatta kalır (unitDay, gece sunucu yazar); sadece bugünün satırları güncel fiyatı alır.
+     Mehmet 13.12: "sadece o güne ait olanı güncelle, diğer günlere karışma". */
   state.drops.forEach(function(d){
-    if(d.status==="Satıldı"||d.unitBy==="el")return;
+    if(d.status==="Satıldı"||d.unitBy==="el"||d.unitDay)return;
     var m=it[String(d.item||"").trim()]; if(!m)return;
     if(m.m!=null){d.unit=Number(m.m);if(m.src)d.unitSrc=m.src;else delete d.unitSrc;}
     else{d.unit=0;delete d.unitSrc;}
     seen(m.at);
   });
-  if(latest){var dt=new Date(latest);rt.date=iso(dt);rt.itemDate=rt.date;rt.time=String(dt.getHours()).padStart(2,"0")+":"+String(dt.getMinutes()).padStart(2,"0");rt.itemSrc="USKO Pazar";rt.autoNote="Fiyatlar USKO Pazar'dan çekilmiştir, %3 vergi düşülmüştür, saatte bir yenilenir.";}
+  if(latest){var dt=new Date(latest);rt.date=iso(dt);rt.itemDate=rt.date;rt.time=String(dt.getHours()).padStart(2,"0")+":"+String(dt.getMinutes()).padStart(2,"0");rt.itemSrc="USKO Pazar";rt.autoNote="Fiyatlar USKO Pazar'dan çekilmiştir, %3 vergi düşülmüştür, saatte bir yenilenir. Gün bitince o günün droplarının fiyatı sabitlenir.";}
 }
 function openGroup(id){
   return api("farm_group",{p_group:id}).then(function(j){
@@ -537,9 +541,9 @@ function coins(c){return nf0.format(c);}
 var TAX=0.03; /* pazar vergisi %3 (Mehmet 11.12: "satıldığında %3 vergiyi düşerek hesaplicaksın") */
 function sellForm(d){
   var max=Math.max(1,Number(d.qty)||1),ref=Number(d.unit)||0,unit=ref>=1?"M":"K";
-  var mi=market&&market.items&&market.items[String(d.item||"").trim()],mk=mi&&mi.s!=null&&d.unitBy!=="el"?Number(mi.s):0; /* pazardaki ham fiyat (vergi düşülmemiş) */
+  var mi=market&&market.items&&market.items[String(d.item||"").trim()],mk=d.unitDay?(Number(d.unitRaw)||0):(mi&&mi.s!=null&&d.unitBy!=="el"?Number(mi.s):0); /* pazardaki ham fiyat (vergi düşülmemiş); günü biten satırda o günün fiyatı */
   openForm(d.item,
-    '<p class="full small muted">'+nf0.format(max)+' tane '+(d.status==="Pazarda"?"pazarda":"depoda")+(ref?', güncel fiyat '+M(ref)+(mk?' (pazarda '+M(mk)+', %3 vergi düşülmüş)':''):'')+'. Sattığın kadarını yaz, kalanı depoda kalır.</p>'+
+    '<p class="full small muted">'+nf0.format(max)+' tane '+(d.status==="Pazarda"?"pazarda":"depoda")+(ref?(d.unitDay?', o günün fiyatı ':', güncel fiyat ')+M(ref)+(mk?' (pazarda '+M(mk)+', %3 vergi düşülmüş)':''):'')+'. Sattığın kadarını yaz, kalanı depoda kalır.</p>'+
     '<label class="full">Kaç tane sattın?<input type="number" inputmode="numeric" name="n" id="s-n" min="1" max="'+max+'" step="1" required value="'+max+'"></label>'+
     '<label class="full">Tanesi kaça sattın? (pazardaki satış fiyatı)'+amtBox("s-p",unit,unit==="M"?"2,32":"365")+'<small class="coin" id="s-p-h"></small></label>',
     function(f){
