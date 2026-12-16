@@ -461,7 +461,8 @@ function applyMarket(){
   });});
   /* stoktaki drop: sunucunun güvenli fiyatı (tek pahalı ilan fiyat sayılmaz). Elle yazılan fiyata dokunulmaz.
      (v250) Günü biten satır o günün sonundaki fiyatta kalır (unitDay, gece sunucu yazar); sadece bugünün satırları güncel fiyatı alır.
-     Mehmet 13.12: "sadece o güne ait olanı güncelle, diğer günlere karışma". */
+     Mehmet 13.12: "sadece o güne ait olanı güncelle, diğer günlere karışma".
+     (v251) Mehmet 16.12 kartta "Evet, satılmayan her şey": gece kilidi kapalı, satılmayan her satır saatlik fiyatı alır (unitDay yazılmıyor). */
   state.drops.forEach(function(d){
     if(d.status==="Satıldı"||d.unitBy==="el"||d.unitDay)return;
     var m=it[String(d.item||"").trim()]; if(!m)return;
@@ -469,7 +470,7 @@ function applyMarket(){
     else{d.unit=0;delete d.unitSrc;}
     seen(m.at);
   });
-  if(latest){var dt=new Date(latest);rt.date=iso(dt);rt.itemDate=rt.date;rt.time=String(dt.getHours()).padStart(2,"0")+":"+String(dt.getMinutes()).padStart(2,"0");rt.itemSrc="USKO Pazar";rt.autoNote="Fiyatlar USKO Pazar'dan çekilmiştir, %3 vergi düşülmüştür, saatte bir yenilenir. Gün bitince o günün droplarının fiyatı sabitlenir.";}
+  if(latest){var dt=new Date(latest);rt.date=iso(dt);rt.itemDate=rt.date;rt.time=String(dt.getHours()).padStart(2,"0")+":"+String(dt.getMinutes()).padStart(2,"0");rt.itemSrc="USKO Pazar";rt.autoNote="Fiyatlar USKO Pazar'dan çekilmiştir, %3 vergi düşülmüştür, saatte bir yenilenir. Satılmayan itemlerin fiyatı satılana kadar her saat güncellenir.";}
 }
 function openGroup(id){
   return api("farm_group",{p_group:id}).then(function(j){
