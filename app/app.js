@@ -813,7 +813,7 @@ function gzPanelUrl(){
   var p=cur&&cur.feed&&cur.feed.panel, ok=/^[A-Za-z0-9_-]{4,64}$/;
   if(!p||!ok.test(p.k||"")||!ok.test(p.b||""))return "";
   /* ?v=: panel sayfası güncellenince tarayıcı eskisini göstermesin */
-  return (CFG.panel||"../")+"?v=237#k="+p.k+"&b="+p.b;
+  return (CFG.panel||"../")+"?v=252#k="+p.k+"&b="+p.b;
 }
 function vGozcu(){
   var f=cur.feed||{exists:false}, pl=gzPanelUrl(), old=store.get("panel");
@@ -1272,13 +1272,14 @@ function ekStop(){ek.on=false;clearTimeout(ek.timer);}
 function ekAsk(){
   if(!ek.topic||Date.now()<ek.cool)return;
   ek.cool=Date.now()+15000; ek.text="İstek gönderiliyor…"; ek.kind=""; ekPaint();
-  fetch(NTFY+ek.topic,{method:"POST",body:"ekran-iste"}).then(function(r){
-    if(!r.ok)throw new Error("http");
+  /* (v252) ntfy.sh internet sayfalarından gönderimi engelliyor: istek uygulamanın sunucusu üzerinden gider */
+  rpc("farm_ntfy_send",{p_topic:ek.topic,p_body:"ekran-iste"}).then(function(j){
+    if(!j||!j.ok){var er=new Error("ntfy");er.code=(j&&j.status===429)?"too_many":"http";throw er;}
     ek.waitFrom=Math.floor(Date.now()/1000); ek.text="İstek gitti. Resim bekleniyor…"; ek.fastUntil=Date.now()+45000; ekLoop(2500);
     clearTimeout(ek.waitT);
     ek.waitT=setTimeout(function(){if(ek.waitFrom){ek.waitFrom=0;ek.text="Cevap gelmedi. Bilgisayar kapalı olabilir. Biraz sonra tekrar dene.";ek.kind="bad";ekPaint();}},45000);
     ekPaint();
-  }).catch(function(){ek.text="Gönderilemedi. İnternet bağlantısını kontrol et.";ek.kind="bad";ek.cool=0;ekPaint();});
+  }).catch(function(e){ek.text=(e&&e.code==="net")?"Gönderilemedi. İnternet bağlantısını kontrol et.":(e&&e.code==="too_many")?"Çok sık istendi. Bir dakika sonra tekrar dene.":"Gönderilemedi. Biraz sonra tekrar dene.";ek.kind="bad";ek.cool=0;ekPaint();});
   setTimeout(ekPaint,15200);
 }
 

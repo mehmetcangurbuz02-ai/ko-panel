@@ -14,7 +14,7 @@
 <link rel="icon" href="icon.png">
 <title>Gözcü Paneli</title>
 <style>
-/* Tek sütun telefon paneli. Komutlar ntfy komut konusuna POST edilir, cevaplar bildirim konusundan okunur. */
+/* Tek sütun telefon paneli. Komutlar uygulamanın sunucusu üzerinden ntfy komut konusuna yazılır, cevaplar bildirim konusundan okunur. */
 :root {
   --bg: #11141b; --panel: #191e28; --panel-2: #222937; --line: #2c3444;
   --fg: #e7e9ee; --muted: #98a1b3;
@@ -193,11 +193,13 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="app/config.js?v=252"></script>
 <script>
 (function () {
   'use strict';
   try { if (window.self !== window.top) document.documentElement.classList.add('embed'); } catch (e) { document.documentElement.classList.add('embed'); }
   var NTFY = 'https://ntfy.sh/';
+  var CFG = window.FARM_CONFIG || {};
   var KEY = 'gozcu-panel-konular';
 
   // gizli konular linkin # kısmında (sunucuya gitmez): #k=<komut>&b=<bildirim>
@@ -249,17 +251,35 @@ input { font: inherit; font-size: 16px; color: var(--fg); background: var(--pane
   }
 
   // ---- komut gönder ----
+  // (v252, 17.12.2026) ntfy.sh internet sayfalarından gönderimi engelliyor (403 "blocked"). Komut artık uygulamanın
+  // sunucusu üzerinden gider (farm_ntfy_send: telefon -> Supabase -> ntfy.sh). Bildirimleri okumak eskisi gibi doğrudan.
+  function ntfyGonder(topic, body) {
+    return fetch((CFG.url || '') + '/rest/v1/rpc/farm_ntfy_send', {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'apikey': CFG.key || '' },
+      body: JSON.stringify({ p_topic: topic, p_body: body })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.ok && j && j.ok) return j;
+        var e = new Error('gonderilemedi'); e.kod = String((j && (j.message || j.status)) || r.status); throw e;
+      });
+    });
+  }
+  function hataYazi(e) {
+    if (!e || !e.kod) return 'Gönderilemedi. İnternet bağlantısını kontrol et.';
+    if (e.kod === 'too_many' || e.kod === '429') return 'Çok sık gönderildi. Bir dakika sonra tekrar dene.';
+    return 'Gönderilemedi (' + e.kod + '). Biraz sonra tekrar dene.';
+  }
   function send(cmd, btn, tamam) {
     if (btn) btn.disabled = true;
-    fetch(NTFY + keys.k, { method: 'POST', body: cmd })
-      .then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
+    ntfyGonder(keys.k, cmd)
+      .then(function () {
         toast('Gönderildi: ' + cmd + '. Cevap bekleniyor…', 5000);
         fastUntil = Date.now() + 60000;
         schedule(2500);
         if (tamam) tamam();
       })
-      .catch(function () { toast('Gönderilemedi. İnternet bağlantısını kontrol et.', 5000); })
+      .catch(function (e) { toast(hataYazi(e), 5000); })
       .then(function () { if (btn) setTimeout(function () { btn.disabled = false; }, 1500); });
   }
   document.addEventListener('click', function (ev) {
