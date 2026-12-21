@@ -366,7 +366,7 @@ var store={
 };
 var sess={token:store.get("token"),me:null};
 var cur=null, market=null, members=null, sys=null;
-var authMode="login", unsaved=false, saving=false, loadErr="", lastLoad=0, installEvt=null;
+var authMode="login", bekle=null, unsaved=false, saving=false, loadErr="", lastLoad=0, installEvt=null;
 var baseDoc=null, mergeTries=0;   /* baseDoc: sunucudaki son hâl; çakışmada birleştirmek için */
 var DATA_TABS={ozet:vOzet,gunluk:vGunluk,droplar:vDrop,masraflar:vMasraf,pay:vPay,slotlar:vSlot};
 var NTFY="https://ntfy.sh/";
@@ -380,6 +380,12 @@ var ERR={
   bad_email:"E-posta adresi hatalı görünüyor.",
   bad_password:"Şifre en az 6 harf olmalı.",
   bad_code:"Bu kodla bir grup bulunamadı. Kodu kontrol et.",
+  bad_giris:"Giriş kodunun süresi dolmuş. Kullanıcı adın ve şifrenle gir.",
+  bad_kod:"Kod yanlış. E-postana gelen 6 haneli kodu kontrol et.",
+  kod_yok:"Kodun süresi dolmuş ya da deneme hakkın bitmiş. Yeni kod iste.",
+  mail_fail:"E-posta gönderilemedi. Biraz sonra tekrar dene.",
+  no_mail:"E-postayla şifre yenileme şu an kapalı. Grup yöneticine yaz, sana yeni şifre verir.",
+  verify:"Uygulama güncellendi. Sayfayı kapatıp yeniden aç, sonra kayıt ol.",
   too_many:"Çok fazla deneme oldu. Biraz sonra tekrar dene.",
   forbidden:"Buna yetkin yok.",
   not_member:"Bu grubun üyesi değilsin.",
@@ -778,6 +784,26 @@ function gzAge(f){
 function gzLive(f){var a=gzAge(f);return a!=null&&a<390;}
 function agoTxt(s){s=Math.max(0,Math.round(s));return s<60?s+" sn önce":s<3600?Math.round(s/60)+" dk önce":s<86400?Math.round(s/3600)+" saat önce":Math.round(s/86400)+" gün önce";}
 var GZ_MOD={acik:["Takip açık","Bildirim gelir, droplar kaydedilir","good"],sessiz:["Sessiz","Bildirim yok, droplar kaydedilir","warn"],kapali:["Temelli durdu","Bildirim yok, drop kaydedilmez","bad"]};
+/* ---------- "İlk adımlar": yeni grubun yöneticisi neyi nereden yapacağını görsün (Mehmet 21.12: alan kişi her şeyi kendi kursun) ----------
+   Grup "yeni" sayılır: gözcü henüz hiç item yazmadıysa ya da karakter girilmediyse. İkisi de olunca kart bir daha çıkmaz. */
+function iaYeni(){var f=cur.feed||{};return !(Number(f.added)>0&&state.chars.length>0);}
+function ilkAdimlar(){
+  if(!canEdit||!isAdmin()||!iaYeni()||store.get("ia."+cur.id))return "";
+  var f=cur.feed||{exists:false}, live=!!f.exists&&!!f.ping_at&&gzLive(f), okur=live&&!!f.pc&&Number(f.kare)<=45;
+  var s3=!!store.get("ia3."+cur.id)||Number(f.added)>0, s4=state.chars.length>0;
+  function li(n,ok,b,x,btn){return '<li'+(ok?' class="ok"':'')+'><span class="n" aria-hidden="true">'+(ok?'✓':n)+'</span><div><b>'+b+'</b><small>'+x+'</small></div>'+(btn?'<div class="do">'+btn+'</div>':'')+'</li>';}
+  var h='<section class="card ia"><div class="hd"><h2>İlk adımlar</h2><button class="chip" data-act="ia-gizle">Gizle</button></div><ol>';
+  h+=li(1,live,"Programı farm bilgisayarına kur",
+    live?"Program kurulu ve bağlı.":(f.ping_at?"Programdan "+agoTxt(gzAge(f))+" beri haber yok. Farm bilgisayarı ya da program kapalı olabilir.":"Oyunun açık olduğu bilgisayara FARM programını kur. Kurulum bu hesabının kullanıcı adını ve şifresini sorar, gerisini kendisi yapar."),
+    live?"":'<a class="btn" href="'+esc(CFG.kurulum||"../farm/")+'" target="_blank" rel="noopener">Kurulumu indir</a>');
+  h+=li(2,okur,"Oyunu aç, ekran okunsun",
+    okur?"Oyun ekranı okunuyor.":"Karakterinle oyuna gir. Oyun penceresi önde dursun, sağ alttaki yazı kutusu \"All\" sekmesinde ve siyah olsun. Oyun sanaldaysa kurulumun sonunda verilen satırı sanalın içine yaz.","");
+  h+=li(3,s3,"Yazılacak itemleri seç","Exceptional itemler kendiliğinden yazılır. Başka hangi item düşünce yazılsın istiyorsan Gözcü sayfasında \"Sayılan itemler\" bölümüne oyundaki adını ekle.",'<button class="btn" data-act="ia-item">Itemleri seç</button>');
+  h+=li(4,s4,"Ekibini yaz","Farm atan karakterleri ve sahiplerini ekle. Paylar buna göre hesaplanır.",'<button class="btn" data-act="new-char">+ Karakter</button>');
+  h+='</ol><div class="ft">Item satılınca <a href="#droplar">Droplar</a> sayfasında üstüne dokunup satış fiyatını yazarsın. Masrafı <a href="#masraflar">Masraflar</a> sayfasından eklersin. Kasa ve paylar kendiliğinden hesaplanır.'+
+    (cur.join_code?' Arkadaşların uygulamaya kayıt olup şu grup kodunu yazar, sen <a href="#uyeler">Üyeler</a> sayfasından onaylarsın: <b>'+esc(cur.join_code)+'</b>':'')+'</div></section>';
+  return h;
+}
 function feedBar(){
   var f=cur.feed; if(!f||!f.exists||!isAdmin())return "";
   var live=gzLive(f), ok=f.enabled, t;
@@ -1097,6 +1123,7 @@ function render(){
   if(cur.locked)h+='<div class="banner">Bu grubun süresi doldu. Kayıtlar görünür ama değiştirilemez.</div>';
   if(DATA_TABS[tab]){
     if(canEdit)h+='<div class="ownerbar"><span><span class="dot" aria-hidden="true"></span>Düzenleme açık. Ekleme ve düzeltme düğmelerini sadece yönetici görür, üyeler sadece bakar.</span></div>';
+    if(tab==="ozet")h+=ilkAdimlar();
     if(tab==="droplar")h+=feedBar();
     h+=DATA_TABS[tab](r);
   }else h+=({ekran:vEkran,gozcu:vGozcu,uyeler:vUyeler,hesap:vHesap,sistem:vSistem}[tab])();
@@ -1113,17 +1140,26 @@ function render(){
 }
 
 function vAuth(){
-  var reg=authMode==="register";
-  return '<main class="auth"><div class="hero"><b>FARM</b><span>Farm çizelgesi</span></div><section class="card authcard"><div class="plate">'+(reg?'Kayıt':'Giriş')+'</div>'+
-    '<div class="seg" role="group" aria-label="Giriş ya da kayıt"><button type="button" data-act="auth-mode" data-m="login" aria-pressed="'+!reg+'">Giriş</button><button type="button" data-act="auth-mode" data-m="register" aria-pressed="'+reg+'">Kayıt ol</button></div>'+
-    '<form id="f-auth" class="stack" data-form="auth" novalidate>'+
-    '<label>'+(reg?'Kullanıcı adı':'Kullanıcı adı ya da e-posta')+'<input name="u" id="a-u" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120"></label>'+
+  var reg=authMode==="register", ek=authMode==="verify"||authMode==="forgot"||authMode==="reset";
+  var plate={login:"Giriş",register:"Kayıt",verify:"Onay kodu",forgot:"Şifremi unuttum",reset:"Yeni şifre"}[authMode]||"Giriş";
+  var kodKutu='<label>Kod (6 hane)<input name="k" id="a-k" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="123456"></label>';
+  var h='<main class="auth"><div class="hero"><b>FARM</b><span>Farm çizelgesi</span></div><section class="card authcard"><div class="plate">'+plate+'</div>';
+  if(!ek)h+='<div class="seg" role="group" aria-label="Giriş ya da kayıt"><button type="button" data-act="auth-mode" data-m="login" aria-pressed="'+!reg+'">Giriş</button><button type="button" data-act="auth-mode" data-m="register" aria-pressed="'+reg+'">Kayıt ol</button></div>';
+  h+='<form id="f-auth" class="stack" data-form="auth" novalidate>';
+  if(authMode==="verify")h+='<p class="authnote"><b>'+esc(bekle&&bekle.e||"")+'</b> adresine 6 haneli bir kod gönderdik. Kodu aşağıya yaz. Gelmediyse Spam klasörüne de bak.</p>'+kodKutu;
+  else if(authMode==="forgot")h+='<p class="authnote">Kullanıcı adını ya da e-postanı yaz. Hesabının e-postasına 6 haneli bir kod göndeririz.</p><label>Kullanıcı adı ya da e-posta<input name="u" id="a-u" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120"></label>';
+  else if(authMode==="reset")h+='<p class="authnote"><b>'+esc(bekle&&bekle.e||"")+'</b> adresine 6 haneli bir kod gönderdik. Kodu ve yeni şifreni yaz. Gelmediyse Spam klasörüne de bak.</p>'+kodKutu+
+    '<label>Yeni şifre<input name="p" id="a-p" type="password" autocomplete="new-password" maxlength="72"></label><label>Yeni şifre (tekrar)<input name="p2" id="a-p2" type="password" autocomplete="new-password" maxlength="72"></label>';
+  else h+='<label>'+(reg?'Kullanıcı adı':'Kullanıcı adı ya da e-posta')+'<input name="u" id="a-u" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120"></label>'+
     (reg?'<label>E-posta<input name="e" id="a-e" type="email" autocomplete="email" autocapitalize="none" maxlength="120"></label>':'')+
     '<label>Şifre<input name="p" id="a-p" type="password" autocomplete="'+(reg?'new-password':'current-password')+'" maxlength="72"></label>'+
-    (reg?'<label>Şifre (tekrar)<input name="p2" id="a-p2" type="password" autocomplete="new-password" maxlength="72"></label>':'')+
-    '<p class="err" role="alert"></p><button class="btn pri wide" type="submit">'+(reg?'Kayıt ol':'Giriş yap')+'</button></form>'+
-    '<p class="small muted">'+(reg?'Kullanıcı adı en az 3 harf: küçük harf ve rakam. Şifre en az 6 harf. Kayıttan sonra sana verilen grup kodunu girersin. Yönetici onaylayınca çizelgeyi görürsün.':'Şifreni unuttuysan grup yöneticine yaz, sana yeni şifre verir.')+'</p>'+
-    '<button type="button" class="nklink" data-act="nk">'+NK_ICON+'Nasıl kullanılır? Videoyu izle</button></section></main>';
+    (reg?'<label>Şifre (tekrar)<input name="p2" id="a-p2" type="password" autocomplete="new-password" maxlength="72"></label>':'');
+  h+='<p class="err" role="alert"></p><button class="btn pri wide" type="submit">'+({register:"Kayıt ol",verify:"Onayla",forgot:"Kod gönder",reset:"Şifreyi değiştir"}[authMode]||"Giriş yap")+'</button></form>';
+  if(authMode==="verify"||authMode==="reset")h+='<div class="authlinks"><button type="button" class="alink" data-act="kod-yeniden">Kodu tekrar gönder</button><button type="button" class="alink" data-act="auth-mode" data-m="login">Girişe dön</button></div>';
+  else if(authMode==="forgot")h+='<div class="authlinks"><button type="button" class="alink" data-act="auth-mode" data-m="login">Girişe dön</button></div>';
+  else if(reg)h+='<p class="small muted">Kullanıcı adı en az 3 harf: küçük harf ve rakam. Şifre en az 6 harf. Kayıttan sonra sana verilen grup kodunu girersin. Yönetici onaylayınca çizelgeyi görürsün.</p>';
+  else h+='<div class="authlinks"><button type="button" class="alink" data-act="auth-mode" data-m="forgot">Şifremi unuttum</button></div>';
+  return h+'<button type="button" class="nklink" data-act="nk">'+NK_ICON+'Nasıl kullanılır? Videoyu izle</button></section></main>';
 }
 function joinCard(title){
   return '<section class="card"><div class="hd"><h2>'+title+'</h2></div><div class="body"><form class="stack" data-form="join" novalidate>'+
@@ -1184,7 +1220,7 @@ function vHesap(){
   var h='<section class="card"><div class="hd"><h2>Hesap</h2><span class="small muted">'+roleTxt+'</span></div><div class="body"><div class="fact"><span class="big">'+esc(u.username)+'</span><span class="eq">'+esc(u.email||"")+(cur.person?' · Çizelgede: '+esc(cur.person):'')+'</span></div>'+
     '<div class="row"><button class="btn" data-act="pw">Şifre değiştir</button><button class="btn" data-act="logout">Çıkış yap</button></div></div></section>';
   h+=pushCard();
-  if(isAdmin())h+='<section class="card"><div class="hd"><h2>Grup</h2><span class="small muted">'+esc(untilText(cur))+'</span></div><div class="body"><div class="fact"><span class="big">'+esc(state.group.name)+'</span><span class="eq">'+esc(state.group.server)+' · Başlangıç '+fd(state.group.start)+'</span></div>'+(canEdit?'<div class="row"><button class="btn" data-act="group-settings">Grup ayarları</button></div>':'')+'</div></section>';
+  if(isAdmin())h+='<section class="card"><div class="hd"><h2>Grup</h2><span class="small muted">'+esc(untilText(cur))+'</span></div><div class="body"><div class="fact"><span class="big">'+esc(state.group.name)+'</span><span class="eq">'+esc(state.group.server)+' · Başlangıç '+fd(state.group.start)+'</span></div>'+(canEdit?'<div class="row"><button class="btn" data-act="group-settings">Grup ayarları</button>'+(iaYeni()&&store.get("ia."+cur.id)?'<button class="btn" data-act="ia-goster">İlk adımları göster</button>':'')+'</div>':'')+'</div></section>';
   h+='<section class="card"><div class="hd"><h2>Telefona kur</h2></div><div class="body">'+(installEvt?'<div class="row"><button class="btn pri" data-act="install">Telefona kur</button></div>':'')+
     '<p><b>iPhone:</b> Safari\'de alttaki Paylaş düğmesine, sonra "Ana Ekrana Ekle"ye dokun.</p><p><b>Android:</b> Chrome\'da sağ üstteki üç noktaya, sonra "Uygulamayı yükle" ya da "Ana ekrana ekle"ye dokun.</p>'+
     '<p class="small muted">Kurunca FARM telefonda kendi simgesiyle, diğer uygulamalar gibi açılır.</p></div></section>';
@@ -1356,17 +1392,60 @@ function groupForm(){
 }
 
 /* ---------- olaylar ---------- */
+function authGo(m){authMode=m;render();setTimeout(function(){var k=$("a-k")||$("a-u");if(k)k.focus();},40);}
+function authIn(j){sess.token=j.token;store.set("token",j.token);authMode="login";bekle=null;return start();}
 function doAuth(f){
-  var fd=new FormData(f), u=String(fd.get("u")||"").trim(), p=String(fd.get("p")||""), err=f.querySelector(".err"), btn=f.querySelector("[type=submit]"), call;
-  if(!u||!p){err.textContent="Bütün alanları doldur.";return;}
-  if(authMode==="register"){
-    var e=String(fd.get("e")||"").trim();
-    if(!e){err.textContent="E-posta adresini yaz.";return;}
+  var fd=new FormData(f), u=String(fd.get("u")||"").trim(), p=String(fd.get("p")||""), k=String(fd.get("k")||"").replace(/\D/g,""), err=f.querySelector(".err"), btn=f.querySelector("[type=submit]"), call;
+  function kodEksik(){if(k.length!==6){err.textContent="E-postana gelen 6 haneli kodu yaz.";return true;}return false;}
+  if(authMode==="verify"){
+    if(!bekle){authGo("register");return;}
+    if(kodEksik())return;
+    call=rpc("farm_register_verify",{p_email:bekle.e,p_code:k}).then(authIn);
+  }else if(authMode==="forgot"){
+    if(!u){err.textContent="Kullanıcı adını ya da e-postanı yaz.";return;}
+    call=rpc("farm_password_forgot",{p_login:u}).then(function(j){bekle={t:"sifre",u:u,e:j.email||""};authGo("reset");});
+  }else if(authMode==="reset"){
+    if(!bekle){authGo("forgot");return;}
+    if(kodEksik())return;
+    if(p.length<6){err.textContent="Yeni şifre en az 6 harf olmalı.";return;}
     if(p!==String(fd.get("p2")||"")){err.textContent="İki şifre aynı değil.";return;}
-    call=rpc("farm_register",{p_username:u,p_email:e,p_password:p});
-  }else call=rpc("farm_login",{p_username:u,p_password:p});
+    call=rpc("farm_password_reset",{p_login:bekle.u,p_code:k,p_new:p}).then(function(j){toast("Şifren değişti");return authIn(j);});
+  }else{
+    if(!u||!p){err.textContent="Bütün alanları doldur.";return;}
+    if(authMode==="register"){
+      var e=String(fd.get("e")||"").trim();
+      if(!e){err.textContent="E-posta adresini yaz.";return;}
+      if(p!==String(fd.get("p2")||"")){err.textContent="İki şifre aynı değil.";return;}
+      /* e-posta onayı açıksa önce koda gider ({verify}); kapalıysa hesap hemen açılır ({token}) */
+      call=rpc("farm_register_start",{p_username:u,p_email:e,p_password:p}).then(function(j){
+        if(j&&j.token)return authIn(j);
+        bekle={t:"kayit",u:u,e:(j&&j.email)||e,p:p};authGo("verify");
+      });
+    }else call=rpc("farm_login",{p_username:u,p_password:p}).then(authIn);
+  }
   btn.disabled=true; err.textContent="";
-  call.then(function(j){sess.token=j.token;store.set("token",j.token);authMode="login";return start();},function(er){btn.disabled=false;err.textContent=msg(er);});
+  call.then(null,function(er){
+    btn.disabled=false;
+    err.textContent=(authMode==="forgot"&&er&&er.code==="not_found")?"Bu kullanıcı adı ya da e-postayla bir hesap yok.":msg(er);
+  });
+}
+/* "Kodu tekrar gönder": aynı bilgilerle yeni kod istenir (15 dakikada en çok 3) */
+function kodYeniden(btn){
+  if(!bekle)return;
+  var call=bekle.t==="sifre"?rpc("farm_password_forgot",{p_login:bekle.u}):rpc("farm_register_start",{p_username:bekle.u,p_email:bekle.e,p_password:bekle.p});
+  btn.disabled=true;
+  call.then(function(j){btn.disabled=false;if(j&&j.token)return authIn(j);toast("Yeni kod gönderildi");var k=$("a-k");if(k){k.value="";k.focus();}},
+    function(er){btn.disabled=false;toast(msg(er));});
+}
+/* Kurulum programı uygulamayı "#giris=<kod>" ile açar: kod bir kere kullanılır, 15 dakika geçerlidir (şifre kurulumda yazıldı) */
+function girisKodu(){
+  var m=/^#giris=(g[0-9a-f]{48})$/.exec(location.hash||"");
+  if(!m)return Promise.resolve();
+  try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}
+  return rpc("farm_login_code",{p_code:m[1]}).then(function(j){
+    if(sess.token)dropSession();
+    sess.token=j.token;store.set("token",j.token);
+  },function(e){toast(msg(e));});
 }
 function doJoin(f){
   var code=String(new FormData(f).get("code")||"").trim(), err=f.querySelector(".err"), btn=f.querySelector("[type=submit]");
@@ -1624,7 +1703,11 @@ function topicForm(t){
 document.addEventListener("click",function(ev){
   var t=ev.target.closest("[data-act]"); if(!t)return;
   var a=t.dataset.act, d=t.dataset;
-  if(a==="auth-mode"){authMode=d.m;render();return;}
+  if(a==="auth-mode"){if(d.m==="login"||d.m==="register")bekle=null;authGo(d.m);return;}
+  if(a==="kod-yeniden"){kodYeniden(t);return;}
+  if(a==="ia-gizle"){store.set("ia."+cur.id,"1");render();return;}
+  if(a==="ia-goster"){store.set("ia."+cur.id,"");location.hash="#ozet";render();return;}
+  if(a==="ia-item"){store.set("ia3."+cur.id,"1");location.hash="#gozcu";return;}
   if(a==="nk"){nkOpen();return;}
   if(a==="nk-close"){var nd=t.closest("dialog");if(nd)nd.close();return;}
   if(a==="logout"){doLogout();return;}
@@ -1737,7 +1820,7 @@ if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("messag
 });
 if(!CFG.url){$("app").innerHTML='<div class="wrap" style="padding-block:40px"><p class="muted">Uygulama henüz kurulmadı.</p></div>';}
 else{
-  render(); start();
+  girisKodu().then(function(){render(); start();});
   if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(function(){});}
 }
 })();
