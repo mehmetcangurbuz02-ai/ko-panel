@@ -365,7 +365,7 @@ var store={
   set:function(k,v){try{if(v)localStorage.setItem("farm."+k,v);else localStorage.removeItem("farm."+k);}catch(e){}}
 };
 var sess={token:store.get("token"),me:null};
-var cur=null, market=null, members=null, sys=null;
+var cur=null, market=null, members=null, sys=null, pay=null, payN=0;
 var authMode="login", bekle=null, unsaved=false, saving=false, loadErr="", lastLoad=0, installEvt=null;
 var baseDoc=null, mergeTries=0;   /* baseDoc: sunucudaki son hâl; çakışmada birleştirmek için */
 var DATA_TABS={ozet:vOzet,gunluk:vGunluk,droplar:vDrop,masraflar:vMasraf,pay:vPay,slotlar:vSlot};
@@ -381,6 +381,11 @@ var ERR={
   bad_password:"Şifre en az 6 harf olmalı.",
   bad_code:"Bu kodla bir grup bulunamadı. Kodu kontrol et.",
   bad_giris:"Giriş kodunun süresi dolmuş. Kullanıcı adın ve şifrenle gir.",
+  no_paket:"Ödeme henüz açılmadı.",
+  bad_kod2:"Kodu kontrol et: sadece harf, rakam ve tire olmalı.",
+  bekleyen_var:"Bekleyen bir isteğin var. Önce o sonuçlansın.",
+  kod_kullanilmis:"Bu kod daha önce gönderilmiş.",
+  karar_verilmis:"Bu isteğe zaten karar verilmiş.",
   bad_kod:"Kod yanlış. E-postana gelen 6 haneli kodu kontrol et.",
   kod_yok:"Kodun süresi dolmuş ya da deneme hakkın bitmiş. Yeni kod iste.",
   mail_fail:"E-posta gönderilemedi. Biraz sonra tekrar dene.",
@@ -487,6 +492,7 @@ function openGroup(id){
     baseDoc=state?JSON.stringify(state):null;
     if(uy.gid!==id){uyReset();uy.gid=id;}
     store.set("gid",id); lastLoad=Date.now(); render(); uyPull();
+    if(sess.me&&sess.me.user.is_owner)payCount();
   });
 }
 function commit(){applyMarket();render();save();}
@@ -903,7 +909,13 @@ function memberSet(u,args,okMsg){
   args.p_group=cur.id;args.p_user=u;
   return api("farm_member_set",args).then(function(){toast(okMsg);return loadMembers();},fail);
 }
-function loadSys(){return api("farm_admin_groups").then(function(j){sys=j;render();},function(e){sys={groups:[],users:[]};render();fail(e);});}
+function loadSys(){
+  return api("farm_admin_groups").then(function(j){
+    return api("farm_admin_payments").then(function(p){j.pay=p;payN=(p.bekleyen||[]).length;},function(){j.pay=null;}).then(function(){sys=j;render();});
+  },function(e){sys={groups:[],users:[],pay:null};render();fail(e);});
+}
+/* sistem sahibine: bekleyen ödeme sayısı (Sistem sekmesindeki sayı) */
+function payCount(){api("farm_admin_payments").then(function(j){var n=(j.bekleyen||[]).length;if(sys)sys.pay=j;if(n!==payN){payN=n;render();}},function(){});}
 
 /* ---------- grup uyarıları ve telefona bildirim (Mehmet 05.12) ---------- */
 /* Slotta KS olup kutu gelmeyince, party eksilince, birinin manası bitince ya da biri ölünce bütün gruba uyarı düşer:
@@ -1063,7 +1075,7 @@ function navTabs(){
   if(isAdmin())t.push(["gozcu","Gözcü"]);
   if(isAdmin())t.push(["uyeler","Üyeler"+(cur.pending?' <span class="badge">'+cur.pending+'</span>':'')]);
   t.push(["hesap","Hesap"]);
-  if(sess.me.user.is_owner)t.push(["sistem","Sistem"]);
+  if(sess.me.user.is_owner)t.push(["sistem","Sistem"+(payN?' <span class="badge">'+payN+'</span>':'')]);
   return t;
 }
 function route(){var h=(location.hash||"").replace("#",""),t=navTabs();for(var i=0;i<t.length;i++){if(t[i][0]===h)return h;}return "ozet";}
@@ -1120,10 +1132,10 @@ function render(){
     '<nav class="tabs" aria-label="Sayfalar">'+navTabs().map(function(t){return '<a href="#'+t[0]+'"'+(t[0]===tab?' aria-current="page"':'')+'>'+t[1]+'</a>';}).join("")+'</nav></div></header>';
   h+='<main class="wrap"><div id="uyari">'+uyHtml()+'</div>';
   if(unsaved)h+='<div class="banner bad">Son değişiklik kaydedilemedi. <button class="btn" data-act="save-retry">Tekrar dene</button></div>';
-  if(cur.locked)h+='<div class="banner">Bu grubun süresi doldu. Kayıtlar görünür ama değiştirilemez.</div>';
+  if(cur.locked)h+='<div class="banner">Bu grubun süresi doldu. Kayıtlar görünür ama değiştirilemez.'+(cur.role==="admin"?'<button class="btn" data-act="pay">Süreyi uzat</button>':'')+'</div>';
   if(DATA_TABS[tab]){
     if(canEdit)h+='<div class="ownerbar"><span><span class="dot" aria-hidden="true"></span>Düzenleme açık. Ekleme ve düzeltme düğmelerini sadece yönetici görür, üyeler sadece bakar.</span></div>';
-    if(tab==="ozet")h+=ilkAdimlar();
+    if(tab==="ozet")h+=sureBanner()+ilkAdimlar();
     if(tab==="droplar")h+=feedBar();
     h+=DATA_TABS[tab](r);
   }else h+=({ekran:vEkran,gozcu:vGozcu,uyeler:vUyeler,hesap:vHesap,sistem:vSistem}[tab])();
@@ -1220,7 +1232,7 @@ function vHesap(){
   var h='<section class="card"><div class="hd"><h2>Hesap</h2><span class="small muted">'+roleTxt+'</span></div><div class="body"><div class="fact"><span class="big">'+esc(u.username)+'</span><span class="eq">'+esc(u.email||"")+(cur.person?' · Çizelgede: '+esc(cur.person):'')+'</span></div>'+
     '<div class="row"><button class="btn" data-act="pw">Şifre değiştir</button><button class="btn" data-act="logout">Çıkış yap</button></div></div></section>';
   h+=pushCard();
-  if(isAdmin())h+='<section class="card"><div class="hd"><h2>Grup</h2><span class="small muted">'+esc(untilText(cur))+'</span></div><div class="body"><div class="fact"><span class="big">'+esc(state.group.name)+'</span><span class="eq">'+esc(state.group.server)+' · Başlangıç '+fd(state.group.start)+'</span></div>'+(canEdit?'<div class="row"><button class="btn" data-act="group-settings">Grup ayarları</button>'+(iaYeni()&&store.get("ia."+cur.id)?'<button class="btn" data-act="ia-goster">İlk adımları göster</button>':'')+'</div>':'')+'</div></section>';
+  if(isAdmin())h+='<section class="card"><div class="hd"><h2>Grup</h2><span class="small muted">'+esc(untilText(cur))+'</span></div><div class="body"><div class="fact"><span class="big">'+esc(state.group.name)+'</span><span class="eq">'+esc(state.group.server)+' · Başlangıç '+fd(state.group.start)+'</span></div>'+((canEdit||(cur.role==="admin"&&cur.active_until))?'<div class="row">'+(canEdit?'<button class="btn" data-act="group-settings">Grup ayarları</button>'+(iaYeni()&&store.get("ia."+cur.id)?'<button class="btn" data-act="ia-goster">İlk adımları göster</button>':''):'')+(cur.role==="admin"&&cur.active_until?'<button class="btn" data-act="pay">Süreyi uzat</button>':'')+'</div>':'')+'</div></section>';
   h+='<section class="card"><div class="hd"><h2>Telefona kur</h2></div><div class="body">'+(installEvt?'<div class="row"><button class="btn pri" data-act="install">Telefona kur</button></div>':'')+
     '<p><b>iPhone:</b> Safari\'de alttaki Paylaş düğmesine, sonra "Ana Ekrana Ekle"ye dokun.</p><p><b>Android:</b> Chrome\'da sağ üstteki üç noktaya, sonra "Uygulamayı yükle" ya da "Ana ekrana ekle"ye dokun.</p>'+
     '<p class="small muted">Kurunca FARM telefonda kendi simgesiyle, diğer uygulamalar gibi açılır.</p></div></section>';
@@ -1229,9 +1241,93 @@ function vHesap(){
   return h;
 }
 
+/* ---------- süre uzatma: yönetici cash kodunu yazar, sistem sahibi kodu kullanıp onaylar ---------- */
+function binlik(n){return String(Math.round(Number(n)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,".");}
+function sureBanner(){
+  if(!cur||cur.role!=="admin"||!cur.active_until||cur.locked)return "";
+  var k=(new Date(cur.active_until).getTime()-Date.now())/86400000;
+  if(!(k<=3))return "";
+  return '<div class="banner sure">Süre bitişi: <b>'+fdtm(cur.active_until)+'</b>. Bitince grup kilitlenir, kayıtların silinmez.<button class="btn" data-act="pay">Süreyi uzat</button></div>';
+}
+function payOpen(){api("farm_pay_info",{p_group:cur.id}).then(function(j){pay=j;payDialog();},fail);}
+function payDialog(){
+  if(!dlg){dlg=document.createElement("dialog");document.body.appendChild(dlg);}
+  var j=pay, b=j.bekleyen, form=!b&&j.paketler.length>0;
+  var h='<form method="dialog" novalidate><h2>Süreyi uzat</h2><div class="fields">';
+  h+='<p class="full">'+(j.locked?'Grubun süresi <b>'+fdtm(j.active_until)+'</b> tarihinde doldu.':'Süre bitişi: <b>'+fdtm(j.active_until)+'</b>')+'</p>';
+  if(b)h+='<p class="full paybek"><b>Kodun gönderildi.</b> '+esc(b.paket)+', '+binlik(b.cash)+' cash, kod '+esc(b.kod)+'. Kontrol edilince süren uzar, telefonuna bildirim gelir.</p>';
+  else if(!form)h+='<p class="full">Ödeme henüz açılmadı.</p>';
+  else{
+    if(j.son&&j.son.status==="red")h+='<p class="full payred"><b>Son kodun kabul edilmedi:</b> '+esc(j.son.neden||"Kod geçersiz")+'</p>';
+    h+='<div class="full paylist">'+j.paketler.map(function(k,i){return '<label class="payopt"><input type="radio" name="paket" value="'+esc(k.id)+'"'+(i===0?' checked':'')+'><span><b>'+esc(k.ad)+'</b><small>'+k.gun+' gün</small></span><em>'+binlik(k.cash)+' cash</em></label>';}).join("")+'</div>'+
+      '<label class="full">Cash kodu<input name="kod" id="pay-kod" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="48" placeholder="Kodu buraya yaz"></label>'+
+      (j.not?'<p class="full small muted">'+esc(j.not)+'</p>':'')+
+      '<p class="full small muted">Kod kontrol edilince süren, kalan sürenin üstüne eklenir.</p>';
+  }
+  h+='</div><p class="err" role="alert"></p><div class="actions"><div class="r">'+(b?'<button type="button" class="btn" id="pay-geri">İsteği geri al</button>':'')+
+    '<button type="button" class="btn" id="f-cancel">'+(form?'Vazgeç':'Kapat')+'</button>'+(form?'<button type="submit" class="btn pri" id="f-ok">Gönder</button>':'')+'</div></div></form>';
+  dlg.innerHTML=h;
+  var f=dlg.querySelector("form"), err=f.querySelector(".err"), g=dlg.querySelector("#pay-geri");
+  dlg.querySelector("#f-cancel").onclick=function(){dlg.close();};
+  var ki=dlg.querySelector("#pay-kod"); if(ki)ki.oninput=function(){err.textContent="";};
+  if(g)g.onclick=function(){
+    g.disabled=true;
+    api("farm_pay_cancel",{p_group:cur.id}).then(function(){toast("İstek geri alındı");return api("farm_pay_info",{p_group:cur.id});}).then(function(x){pay=x;payDialog();},function(e){g.disabled=false;err.textContent=msg(e);});
+  };
+  f.addEventListener("submit",function(ev){
+    ev.preventDefault(); if(!form)return;
+    var fd=new FormData(f), kod=String(fd.get("kod")||"").trim(), btn=dlg.querySelector("#f-ok");
+    if(kod.replace(/\s+/g,"").length<6){err.textContent="Cash kodunu yaz.";return;}
+    err.textContent=""; btn.disabled=true;
+    api("farm_pay_request",{p_group:cur.id,p_paket:String(fd.get("paket")||""),p_code:kod}).then(function(x){pay.bekleyen=x.bekleyen;toast("Kodun gönderildi");payDialog();},
+      function(e){btn.disabled=false;if(e&&e.code==="auth"){dlg.close();fail(e);}else err.textContent=msg(e);});
+  });
+  if(!dlg.open)dlg.showModal();
+}
+/* sistem sahibi: bekleyen kodlar, son kararlar, paketler */
+function sysPay(){
+  var p=sys&&sys.pay; if(!p)return "";
+  var h='<section class="card" id="odemeler"><div class="hd"><h2>Ödemeler</h2><span class="small muted">'+(p.bekleyen.length?p.bekleyen.length+' bekleyen':'Bekleyen yok')+'</span></div><div class="list">';
+  p.bekleyen.forEach(function(x){
+    h+='<div class="item payitem"><div class="who"><b>'+esc(x.grup)+'</b><span>'+esc(x.kisi)+' · '+esc(x.paket)+' ('+x.gun+' gün) · '+binlik(x.cash)+' cash · '+fdtm(x.at)+(x.kilitli?' · '+pill("Kilitli","bad"):'')+'</span>'+
+      '<span class="paykod"><code>'+esc(x.kod)+'</code><button class="chip" data-act="pay-kopya" data-k="'+esc(x.kod)+'">Kopyala</button></span></div>'+
+      '<div class="row"><button class="btn pri" data-act="pay-ok" data-id="'+x.id+'" data-n="'+esc(x.grup)+'" data-g="'+x.gun+'">Onayla</button><button class="btn" data-act="pay-red" data-id="'+x.id+'" data-n="'+esc(x.grup)+'">Reddet</button></div></div>';
+  });
+  if(!p.bekleyen.length)h+='<div class="empty">Bekleyen ödeme yok. Müşteri kod gönderince burada görünür, telefonuna bildirim gelir.</div>';
+  h+='</div>';
+  if(p.son.length)h+='<div class="list paylog">'+p.son.slice(0,5).map(function(x){
+    return '<div class="item"><div class="who"><b>'+esc(x.grup)+'</b><span>'+esc(x.paket)+' · '+binlik(x.cash)+' cash · kod '+esc(x.kod)+' · '+fdtm(x.karar_at)+(x.status==="red"&&x.neden?' · '+esc(x.neden):'')+'</span></div>'+pill(x.status==="onay"?"Onaylandı":"Reddedildi",x.status==="onay"?"good":"bad")+'</div>';}).join("")+'</div>';
+  h+='<div class="ft"><b>Paketler:</b> '+(p.paketler.length?p.paketler.map(function(k){return esc(k.ad)+' = '+k.gun+' gün, '+binlik(k.cash)+' cash';}).join(" · "):'henüz yok, ödeme kapalı')+' <button class="chip" data-act="pay-paket">Paketleri düzenle</button></div></section>';
+  return h;
+}
+function payDecide(id,name,gun,okay){
+  if(okay)askForm(name+": ödemeyi onayla",'<p class="full">Kodu kullandıysan onayla. Gruba <b>'+esc(String(gun))+' gün</b> eklenir, müşteriye bildirim gider.</p>',"Onayla",function(){
+    return api("farm_admin_payment_decide",{p_id:Number(id),p_ok:true}).then(function(){toast("Süre uzatıldı");return loadSys();});});
+  else askForm(name+": kodu reddet",'<label class="full">Neden (müşteri görür)<input name="neden" id="pay-neden" maxlength="120" value="Kod geçersiz"></label>',"Reddet",function(f){
+    return api("farm_admin_payment_decide",{p_id:Number(id),p_ok:false,p_neden:String(f.get("neden")||"")}).then(function(){toast("Reddedildi");return loadSys();});});
+}
+function payPaketForm(){
+  var p=(sys&&sys.pay&&sys.pay.paketler)||[], rows="";
+  for(var i=0;i<3;i++){var k=p[i]||{};
+    rows+='<div class="full pkrow"><label>Paket '+(i+1)+' adı<input name="ad'+i+'" id="pk-ad'+i+'" maxlength="30" value="'+esc(k.ad||"")+'" placeholder="'+["1 ay","3 ay","6 ay"][i]+'"></label>'+
+      '<label>Gün<input name="gun'+i+'" id="pk-gun'+i+'" type="number" min="1" max="366" step="1" value="'+(k.gun||"")+'"></label>'+
+      '<label>Cash<input name="cash'+i+'" id="pk-cash'+i+'" type="number" min="0" max="9999999" step="1" value="'+(k.cash!=null?k.cash:"")+'"></label></div>';}
+  askForm("Paketler",rows+'<label class="full">Müşteriye not (örnek: kodun nereden alınacağı)<input name="not" id="pk-not" maxlength="300" value="'+esc((sys&&sys.pay&&sys.pay.not)||"")+'"></label>'+
+    '<p class="full small muted">Adı boş bırakılan paket yok sayılır. Hiç paket yoksa ödeme kapalı olur.</p>',"Kaydet",function(f){
+    var out=[];
+    for(var i=0;i<3;i++){
+      var ad=String(f.get("ad"+i)||"").trim(); if(!ad)continue;
+      var g=Number(f.get("gun"+i)), cs=String(f.get("cash"+i)||"").trim(), c=Number(cs);
+      if(!(g>=1&&g<=366))throw say("Gün sayısını yaz (1-366).");
+      if(cs===""||!(c>=0))throw say("Cash tutarını yaz.");
+      out.push({ad:ad,gun:Math.round(g),cash:Math.round(c)});
+    }
+    return api("farm_admin_packages_set",{p_paketler:out,p_not:String(f.get("not")||"")}).then(function(){toast("Paketler kaydedildi");return loadSys();});
+  });
+}
 function vSistem(){
   if(!sys)return '<section class="card"><div class="empty">Gruplar yükleniyor…</div></section>';
-  var h='<section class="card"><div class="hd"><h2>Gruplar</h2><button class="chip" data-act="g-new">+ Grup aç</button></div><div class="list">';
+  var h=sysPay()+'<section class="card"><div class="hd"><h2>Gruplar</h2><button class="chip" data-act="g-new">+ Grup aç</button></div><div class="list">';
   if(!sys.groups.length)h+='<div class="empty">Henüz grup yok. "Grup aç" ile ilk grubu kur.</div>';
   sys.groups.forEach(function(g){
     h+='<div class="item"><div class="who"><b>'+esc(g.name)+'</b><span>Yönetici: '+esc((g.admins||[]).join(", ")||"-")+' · '+g.members+' üye'+(g.pending?' · '+g.pending+' bekleyen':'')+' · Kod '+esc(g.join_code)+'</span><span>'+pill(g.locked?"Kilitli":"Açık",g.locked?"bad":"good")+' '+esc(untilText(g))+'</span></div>'+
@@ -1705,6 +1801,11 @@ document.addEventListener("click",function(ev){
   var a=t.dataset.act, d=t.dataset;
   if(a==="auth-mode"){if(d.m==="login"||d.m==="register")bekle=null;authGo(d.m);return;}
   if(a==="kod-yeniden"){kodYeniden(t);return;}
+  if(a==="pay"){payOpen();return;}
+  if(a==="pay-ok"){payDecide(d.id,d.n,d.g,true);return;}
+  if(a==="pay-red"){payDecide(d.id,d.n,0,false);return;}
+  if(a==="pay-paket"){payPaketForm();return;}
+  if(a==="pay-kopya"){if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(d.k).then(function(){toast("Kod kopyalandı");},function(){toast("Kopyalanamadı, elle seç");});else toast("Kopyalanamadı, elle seç");return;}
   if(a==="ia-gizle"){store.set("ia."+cur.id,"1");render();return;}
   if(a==="ia-goster"){store.set("ia."+cur.id,"");location.hash="#ozet";render();return;}
   if(a==="ia-item"){store.set("ia3."+cur.id,"1");location.hash="#gozcu";return;}
